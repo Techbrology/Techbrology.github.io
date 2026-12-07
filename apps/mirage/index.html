@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mirage Vision - Techbrology</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Run Mirage, a 22 MB vision AI, in your browser. Analyze your screen live, your webcam, or an uploaded image. Nothing leaves your device.">
+<meta property="og:title" content="Mirage Vision - Techbrology">
+<meta property="og:description" content="A 22 MB vision AI that runs in your browser: screen, webcam or image.">
+<link rel="icon" href="../../favicon.png" type="image/png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header>
+  <div class="bar">
+    <a class="brand" href="../../">
+      <img src="../../pfp-midres.png" alt="">
+      <span><strong>Mirage Vision</strong><small>by Techbrology</small></span>
+    </a>
+    <div id="status" class="status loading" role="status"><i></i><span id="status-text">Loading engine…</span></div>
+  </div>
+  <div id="progress" class="progress"><div id="progress-fill"></div></div>
+</header>
+
+<main>
+  <section class="stage-col">
+    <div class="sources" role="group" aria-label="Image source">
+      <button type="button" class="src" id="btn-screen" title="Share a screen, window or tab and analyze it live">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="1"/><path d="M8 21h8M12 17v4"/></svg>Screen
+      </button>
+      <button type="button" class="src" id="btn-webcam" title="Use your camera and analyze it live">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 10l5-3v10l-5-3z"/><rect x="2" y="6" width="13" height="12" rx="1"/></svg>Webcam
+      </button>
+      <button type="button" class="src" id="btn-upload" title="Upload an image (you can also drop or paste one)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>Upload
+      </button>
+      <input type="file" id="file" accept="image/*" hidden>
+    </div>
+
+    <div class="stage" id="stage">
+      <canvas id="canvas" hidden></canvas>
+      <div class="empty" id="empty">
+        <p class="big">Pick a source above</p>
+        <p>Share your screen, turn on your webcam, or drop / paste an image here.</p>
+        <p class="small">Mirage runs on your device. Your screen, camera and images are never uploaded.</p>
+      </div>
+      <div class="drop" id="drop" hidden>Drop the image</div>
+    </div>
+
+    <div class="controls">
+      <button type="button" id="btn-live" class="primary" hidden>Pause</button>
+      <button type="button" id="btn-flip" hidden title="Switch between front and back camera">Flip camera</button>
+      <button type="button" id="btn-stop" hidden>Stop</button>
+      <button type="button" id="btn-share" disabled title="Share a snapshot with the results">Share</button>
+      <label class="toggle"><input type="checkbox" id="speak"> Read aloud</label>
+    </div>
+
+    <div class="settings">
+      <label>Mode
+        <select id="mode">
+          <option value="all">Everything</option>
+          <option value="objects">Objects</option>
+          <option value="text">Read text</option>
+        </select>
+      </label>
+      <label>Detail
+        <select id="size">
+          <option value="384">Fast</option>
+          <option value="640" selected>Balanced</option>
+          <option value="1024">Detailed</option>
+        </select>
+      </label>
+      <label>Language
+        <select id="language">
+          <option value="">Auto</option>
+          <option value="en">English</option>
+          <option value="de">Deutsch</option>
+          <option value="fr">Français</option>
+          <option value="es">Español</option>
+          <option value="it">Italiano</option>
+          <option value="nl">Nederlands</option>
+          <option value="pl">Polski</option>
+        </select>
+      </label>
+      <label>Min confidence <output id="conf-out">0.30</output>
+        <input type="range" id="conf" min="0.05" max="0.9" step="0.05" value="0.3">
+      </label>
+    </div>
+  </section>
+
+  <aside class="panel" aria-live="polite">
+    <div class="summary" id="summary">Results show up here.</div>
+    <div id="results"></div>
+    <p class="meta" id="meta"></p>
+  </aside>
+</main>
+
+<footer>
+  Model: <a href="https://huggingface.co/Cactus-Compute/mirage" target="_blank" rel="noopener">Cactus-Compute/mirage</a>
+  (51M parameters, 2-bit, Apache-2.0), running on the Cactus WebAssembly engine on your CPU.
+  It is a very small model and makes mistakes.
+</footer>
+
+<div id="toast" class="toast" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>
