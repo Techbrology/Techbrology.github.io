@@ -108,7 +108,7 @@ function options() {
   const mode = $("#mode").value;
   const sections = mode === "objects" ? ["scene", "objects"] : mode === "text" ? ["text"] : ["scene", "objects", "text"];
   const conf = Number($("#conf").value);
-  return { sections, conf, text_conf: conf, max_objects: 24, max_text_lines: 24, nms: true };
+  return { sections, conf, text_conf: conf, max_objects: 24, max_text_lines: 24, nms: true, mask_format: "polygons" };
 }
 
 // Run once on the current frame. In live mode, run again as soon as it finishes.
@@ -245,6 +245,21 @@ function draw() {
   drawOverlay(W, H, mirror);
 }
 
+function maskRings(mask) {
+  if (!Array.isArray(mask) || !mask.length) return [];
+  if (typeof mask[0] === "number") return [mask];
+  if (Array.isArray(mask[0]) && typeof mask[0][0] === "number") return mask;
+  if (Array.isArray(mask[0])) return mask.flatMap(maskRings);
+  return [];
+}
+
+let shadeCanvas = null;
+function getShade(W, H) {
+  if (!shadeCanvas) shadeCanvas = document.createElement("canvas");
+  if (shadeCanvas.width !== W || shadeCanvas.height !== H) { shadeCanvas.width = W; shadeCanvas.height = H; }
+  return shadeCanvas;
+}
+
 function drawOverlay(W, H, mirror) {
   const r = state.result;
   if (!r) return;
@@ -257,6 +272,54 @@ function drawOverlay(W, H, mirror) {
     if (mirror) [x0, x1] = [1000 - x1, 1000 - x0];
     return [x0 * sx, y0 * sy, (x1 - x0) * sx, (y1 - y0) * sy];
   };
+  const view = $("#view").value;
+  const objs = r.objects || [];
+
+  // Masks: polygon rings of x,y pairs on the same 0-1000 scale as the boxes.
+  const maskPath = (o) => {
+    const rings = maskRings(o.mask);
+    if (!rings.length) return null;
+    const path = new Path2D();
+    for (const ring of rings) {
+      if (ring.length < 6) continue;
+      const pt = (k) => [(mirror ? 1000 - ring[k] : ring[k]) * sx, ring[k + 1] * sy];
+      path.moveTo(...pt(0));
+      for (let k = 2; k + 1 < ring.length; k += 2) path.lineTo(...pt(k));
+      path.closePath();
+    }
+    return path;
+  };
+  const paths = view === "boxes" ? [] : objs.map(maskPath);
+
+  if (view === "cutout") {
+    // Darken everything outside the objects' masks.
+    const shade = getShade(W, H);
+    const g = shade.getContext("2d");
+    g.globalCompositeOperation = "source-over";
+    g.clearRect(0, 0, W, H);
+    g.fillStyle = "rgba(0,0,0,0.85)";
+    g.fillRect(0, 0, W, H);
+    g.globalCompositeOperation = "destination-out";
+    g.fillStyle = "#000";
+    paths.forEach((p) => p && g.fill(p, "nonzero"));
+    ctx.drawImage(shade, 0, 0);
+  }
+  if (view === "masks" || view === "both" || view === "cutout") {
+    paths.forEach((p, i) => {
+      if (!p) return;
+      if (view !== "cutout") {
+        ctx.globalAlpha = 0.35;
+        ctx.fillStyle = color(i);
+        ctx.fill(p, "evenodd");
+      }
+      ctx.globalAlpha = 0.95;
+      ctx.lineWidth = Math.max(1.5, lw / 1.5);
+      ctx.strokeStyle = color(i);
+      ctx.stroke(p);
+      ctx.globalAlpha = 1;
+    });
+  }
+
   const label = (text, x, y, c) => {
     const w = ctx.measureText(text).width + 8;
     const top = Math.max(0, y - font - 6);
@@ -265,12 +328,14 @@ function drawOverlay(W, H, mirror) {
     ctx.fillStyle = "#000";
     ctx.fillText(text, x + 4, top + font + 1);
   };
-  (r.objects || []).forEach((o, i) => {
+  objs.forEach((o, i) => {
     if (!Array.isArray(o.bbox)) return;
     const [x, y, w, h] = box(o.bbox);
-    ctx.lineWidth = lw;
-    ctx.strokeStyle = color(i);
-    ctx.strokeRect(x, y, w, h);
+    if (view === "boxes" || view === "both") {
+      ctx.lineWidth = lw;
+      ctx.strokeStyle = color(i);
+      ctx.strokeRect(x, y, w, h);
+    }
     label(`${o.name} ${pct(o.score)}`, x, y, color(i));
   });
   (r.text || []).forEach((t) => {
@@ -409,6 +474,8 @@ $("#speak").addEventListener("change", () => { state.lastSpoken = ""; if (!$("#s
 
 // Re-run on the same image when settings change (live sources pick them up on the next frame).
 const rerun = () => { if (state.kind !== "image") return; if (state.busy) state.queued = true; else kick(); };
+$("#view").addEventListener("change", () => { if (state.kind === "image") draw(); try { localStorage.setItem("mirage-view", $("#view").value); } catch {} });
+try { const v = localStorage.getItem("mirage-view"); if (v && $(`#view option[value="${v}"]`)) $("#view").value = v; } catch {}
 ["mode", "size", "language"].forEach((id) => $(`#${id}`).addEventListener("change", rerun));
 $("#conf").addEventListener("input", () => ($("#conf-out").textContent = Number($("#conf").value).toFixed(2)));
 $("#conf").addEventListener("change", rerun);
