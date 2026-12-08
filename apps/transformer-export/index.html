@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tiny Transformer Export Designer</title>
+  <style>
+    :root { color-scheme: dark; --bg:#101523; --panel:#191f31; --line:#303b57; --ink:#edf2ff; --muted:#a8b4d0; --accent:#79c6ff; --green:#91f2b3; --warn:#ffc86b; }
+    * { box-sizing:border-box; } body { margin:0; background:linear-gradient(135deg,#101523,#171b2d 70%); color:var(--ink); font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif; }
+    main { max-width:1280px; margin:0 auto; padding:34px 22px 60px; } h1 { margin:0; font-size:clamp(1.8rem,4vw,2.7rem); } h2 { font-size:1.05rem; margin:0 0 14px; } p { color:var(--muted); } .subtitle { max-width:780px; margin:7px 0 25px; }
+    .grid { display:grid; grid-template-columns:minmax(265px, .75fr) minmax(0, 1.65fr); gap:18px; } .panel { background:rgba(25,31,49,.94); border:1px solid var(--line); border-radius:14px; padding:18px; box-shadow:0 12px 28px #05081444; }
+    label { display:block; color:var(--muted); font-size:.82rem; margin-bottom:5px; } input { width:100%; background:#0f1422; color:var(--ink); border:1px solid #3a4768; border-radius:7px; padding:9px; font:inherit; } input:focus { outline:2px solid var(--accent); outline-offset:1px; }
+    .fields { display:grid; gap:14px; } .hint { color:var(--muted); font-size:.8rem; margin:5px 0 0; } button { border:0; border-radius:8px; padding:9px 12px; background:#2d628e; color:white; font:600 .86rem system-ui; cursor:pointer; } button:hover { filter:brightness(1.13); } button.secondary { background:#313b56; } .actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:18px; }
+    .architecture { display:flex; align-items:stretch; gap:8px; overflow:auto; padding:3px 0 9px; } .node { min-width:112px; flex:1; background:#111725; border:1px solid #3a4768; border-radius:9px; padding:10px; text-align:center; color:var(--muted); } .node strong { display:block; color:var(--ink); font-size:.93rem; margin-bottom:4px; } .arrow { align-self:center; color:var(--accent); font-size:1.3rem; } .layer-node { border-color:#467094; background:#142236; }
+    .summary { display:grid; grid-template-columns:repeat(3,minmax(120px,1fr)); gap:9px; margin-top:14px; } .stat { background:#101624; border-radius:8px; padding:9px; } .stat b { display:block; color:var(--green); font-size:1.03rem; } .stat span { color:var(--muted); font-size:.76rem; }
+    .exports { margin-top:18px; } .export-card { border:1px solid var(--line); border-radius:10px; overflow:hidden; margin:10px 0; } .export-head { background:#151d2e; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 12px; } .export-head h3 { font-size:.91rem; margin:0; } .meta { color:var(--muted); font-size:.76rem; margin:2px 0 0; } textarea { display:block; width:100%; height:92px; resize:vertical; border:0; border-top:1px solid var(--line); background:#0c1120; color:#c7d5f4; padding:10px; font:12px/1.35 ui-monospace,SFMono-Regular,Consolas,monospace; }
+    details { margin-top:18px; } summary { cursor:pointer; color:var(--accent); font-weight:650; } pre { max-height:300px; overflow:auto; margin:10px 0 0; padding:12px; background:#0c1120; border:1px solid var(--line); border-radius:9px; color:#c7d5f4; font:12px/1.42 ui-monospace,Consolas,monospace; white-space:pre-wrap; }
+    #debugSections { display:grid; grid-template-columns:repeat(auto-fit,minmax(310px,1fr)); gap:12px; margin-top:15px; } .debug-layer { grid-column:1/-1; margin:8px 0 -2px; padding:8px 11px; border-left:4px solid var(--accent); background:#142236; color:var(--ink); font-size:1rem; } .debug-section { min-width:0; border:1px solid var(--line); border-radius:10px; background:#141b2b; padding:11px; } .debug-section h3 { margin:0; font-size:.88rem; color:var(--green); } .debug-section pre { max-height:280px; margin-bottom:0; } .raw-trace { display:none; }
+    .sixbit-test { margin-top:18px; padding:14px; border:1px solid #466985; border-radius:10px; background:#111b2b; } .sixbit-test h3 { margin:0 0 5px; color:var(--green); font-size:.96rem; } .sixbit-columns { display:grid; grid-template-columns:minmax(180px,.42fr) minmax(0,1fr); gap:12px; margin-top:12px; } .sixbit-scale { padding:11px; border:1px solid #3a4768; border-radius:8px; background:#0c1120; } .sixbit-output { min-width:0; } .sixbit-output textarea { height:76px; border:1px solid var(--line); border-radius:7px; margin-top:5px; } @media(max-width:780px) { .sixbit-columns { grid-template-columns:1fr; } }
+    .notice { min-height:22px; color:var(--warn); margin:12px 0 0; font-size:.86rem; } .ok { color:var(--green); } @media(max-width:780px) { .grid { grid-template-columns:1fr; } .summary { grid-template-columns:repeat(2,1fr); } }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Tiny Transformer Export Designer</h1>
+  <p class="subtitle">A browser companion for the supplied RoPE transformer. It uses the same parameter layout: embedding → stacked causal attention + MLP blocks → vocabulary projection. Weights below are random placeholders, ready to be replaced by trained values later.</p>
+  <div class="grid">
+    <section class="panel">
+      <h2>Model settings</h2>
+      <div class="fields">
+        <div><label for="hidden">Hidden size</label><input id="hidden" type="number" min="8" max="512" step="8" value="64"><p class="hint">Must be a multiple of 8: four heads, and an even RoPE head dimension.</p></div>
+        <div><label for="layers">Transformer layers</label><input id="layers" type="number" min="1" max="12" step="1" value="5"></div>
+        <div><label for="vocab">Vocabulary</label><input id="vocab" type="text" value="abcde" maxlength="64"><p class="hint">One character per token for the small debug model. The 1,000-token button below instead makes a BPE-style token list and matching embedding rows.</p></div>
+        <div><label for="seed">Random seed</label><input id="seed" type="number" value="42"></div>
+      </div>
+      <div class="actions"><button id="generate">Generate random exports</button><button id="generate1000" class="secondary">Generate 1,000 random tokens + exports</button><button id="copyAll" class="secondary">Copy combined weights</button></div>
+      <div id="notice" class="notice" role="status"></div>
+    </section>
+    <section class="panel">
+      <h2>Architecture</h2>
+      <div id="architecture" class="architecture"></div>
+      <div id="summary" class="summary"></div>
+      <p class="hint">Every block: WQ, WK, WV, WO, W1, W2, W1 bias, W2 bias. Attention always has <b>4 heads</b>; RoPE rotates Q/K only. FF size is 4 × hidden size, Leaky ReLU slope is 0.01, and RMSNorm has no exported parameters.</p>
+    </section>
+  </div>
+  <section class="panel exports">
+    <h2>Scratch Base64 pair decoder test</h2>
+    <p class="hint">Uses your exact rule: <code>((firstIndex − 1) × 64 + (secondIndex − 1) − 2048) ÷ 100</code>. The fixed alphabet must be in precisely the same order as your Scratch list.</p>
+    <div class="fields" style="grid-template-columns:minmax(0,1fr) minmax(170px,.35fr); align-items:end">
+      <div><label for="b64Alphabet">Fixed Scratch Base64 alphabet</label><input id="b64Alphabet" type="text" value="0123456789abcdefghijklmnopqrstuvwxyz.!#$%&()*+-/:;<=>?@[]^_`{|}~" readonly spellcheck="false"></div>
+      <div><label for="b64Pair">Encoded pair</label><input id="b64Pair" type="text" value="00" maxlength="2" spellcheck="false"></div>
+      <div><label for="b64Value">Number to encode</label><input id="b64Value" type="number" value="0" min="-20.48" max="20.47" step="0.01"></div>
+    </div>
+    <div class="actions"><button id="decodeB64">Decode pair</button><button id="encodeB64" class="secondary">Encode number</button><button id="encodeLayers" class="secondary">Encode whole layers</button><button id="copyB64" class="secondary">Copy result</button></div>
+    <div id="b64Result" class="notice">Enter a pair or value to test your Scratch encoding.</div>
+    <div id="b64LayerExports"></div>
+    <div class="sixbit-test">
+      <h3>6-bit, one-character-per-weight test</h3>
+      <p class="hint">This is a random test only. Each character encodes an integer from −32 through 31. Scratch decodes it with <code>(item # of character in base64 − 1 − 32) × layer scale</code>.</p>
+      <div class="sixbit-columns">
+        <div class="sixbit-scale"><label for="sixBitScale">Layer scale (kept separately)</label><input id="sixBitScale" type="number" value="0.02" min="0.000001" step="0.001"><p class="hint">Copy this one number separately. The representable range is −32 × scale through 31 × scale.</p><button id="copySixBitScale" class="secondary">Copy layer scale</button></div>
+        <div class="sixbit-output"><label for="sixBitCount">Random test weights</label><input id="sixBitCount" type="number" value="32" min="1" max="512" step="1"><div class="actions"><button id="generateSixBit" class="secondary">Generate 6-bit test</button><button id="copySixBit" class="secondary">Copy encoded weights</button></div><label for="sixBitEncoded" style="margin-top:9px">Encoded weights — one Base64 character each</label><textarea id="sixBitEncoded" readonly spellcheck="false" placeholder="Generate the test first."></textarea><label for="sixBitDecoded" style="margin-top:9px">Raw → 6-bit integer → character → decoded values</label><textarea id="sixBitDecoded" readonly spellcheck="false" placeholder="Generate the test first."></textarea></div>
+      </div>
+    </div>
+  </section>
+  <section class="panel exports">
+    <h2>Load trained Colab export</h2>
+    <p class="hint">Choose <code>scratch_model_bundle.json</code> created by the Colab trainer. The file stays in your browser; it is not uploaded anywhere. It exposes the trained BPE-token list, embeddings, and packed layer strings for copying.</p>
+    <div class="actions"><label for="bundleFile" style="margin:0">Colab bundle<input id="bundleFile" type="file" accept="application/json,.json" style="margin-top:5px"></label><button id="loadBundle" class="secondary">Load bundle</button></div>
+    <div id="bundleNotice" class="notice"></div><div id="bundleExports"></div>
+  </section>
+  <section class="panel exports"><h2>Copyable exports</h2><p class="hint">Each layer is one flattened, comma-separated export in Python order: WQ, WK, WV, WO, W1, W2, W1 bias, W2 bias. WOUT is appended to the final layer export (Layer 5 at the default setting). Values are rounded to two decimals. The combined block-weight export excludes embeddings.</p><div id="exportList"></div></section>
+  <details class="panel"><summary>Forward-pass debug trace (click to show/hide)</summary><div class="actions"><label id="promptLabel" for="prompt" style="flex:1; margin:0">Prompt / KV-cache prefix<input id="prompt" type="text" value="abcde" style="margin-top:5px"></label><label id="nextTokenLabel" for="nextToken" style="max-width:160px; margin:0">New token<input id="nextToken" type="text" value="a" style="margin-top:5px"></label><button id="runDebug">Run full debug</button><button id="runCacheDebug">Debug appended token</button><button id="copyDebug" class="secondary">Copy trace</button></div><p id="debugHint" class="hint">Full debug shows all token calculations. “Debug appended token” builds a K/V cache from the prompt internally, then shows only the work for the new token at each layer.</p><div id="debugSections"><div class="debug-section"><h3>Ready</h3><pre>Generate weights, then run a debug inference.</pre></div></div><pre id="debug" class="raw-trace">Generate weights, then run a debug inference.</pre></details>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id), debugLines = [];
+  // This is intentionally fixed: it exactly matches the Scratch list order and
+  // the Colab exporter. Changing the order would decode every saved weight wrong.
+  const FIXED_BASE64_ALPHABET='0123456789abcdefghijklmnopqrstuvwxyz.!#$%&()*+-/:;<=>?@[]^_`{|}~';
+  let exports = [], layerExports = [], combined = '', tokenExport = '', embeddingSpaceSavings = null, lastConfig = null, kvCacheState = null, useRandomTokenVocabulary = false;
+  const storageKey='tiny-transformer-export-designer-settings-v1';
+  const savedFieldIds=['hidden','layers','vocab','seed','b64Pair','b64Value','sixBitScale','sixBitCount'];
+  function saveSettings() {
+    try {
+      const fields=Object.fromEntries(savedFieldIds.map(id=>[id,$(id).value]));
+      localStorage.setItem(storageKey,JSON.stringify({fields,useRandomTokenVocabulary}));
+    } catch (_) { /* The designer still works if the browser blocks local storage. */ }
+  }
+  function restoreSettings() {
+    try {
+      const saved=JSON.parse(localStorage.getItem(storageKey) || 'null');
+      if (!saved || typeof saved!=='object') return;
+      savedFieldIds.forEach(id=>{ if (typeof saved.fields?.[id]==='string') $(id).value=saved.fields[id]; });
+      $('b64Alphabet').value=FIXED_BASE64_ALPHABET;
+      useRandomTokenVocabulary=Boolean(saved.useRandomTokenVocabulary);
+    } catch (_) { /* Ignore corrupt or unavailable saved settings. */ }
+  }
+  const log = message => { debugLines.push(`[${new Date().toLocaleTimeString()}] ${message}`); $('debug').textContent = debugLines.join('\n'); };
+  // Small deterministic PRNG: lets an export be recreated from its seed without a backend.
+  const mulberry32 = seed => () => { let t = seed += 0x6D2B79F5; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const normal = random => { const u = Math.max(random(), 1e-12), v = random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+  const values = (count, random, scale) => Array.from({length:count}, () => (normal(random) * scale).toFixed(2)).join(',');
+  const compactEmbeddingNumber = value => value.replace(/^(-?)0\./, '$1.');
+  const embeddingValues = (rows, width, random) => {
+    const normalText=Array.from({length:rows}, () => Array.from({length:width}, () => normal(random).toFixed(2)).join(',')).join(';');
+    const compactText=normalText.replace(/(^|[,;])(-?)0\./g, '$1$2.');
+    embeddingSpaceSavings={before:normalText.length, after:compactText.length, saved:normalText.length-compactText.length};
+    return compactText;
+  };
+  const add = (name, shape, count, random, scale) => exports.push({name, shape, count, text:values(count, random, scale)});
+  const randomTokenVocabulary = (seed, count=1000) => {
+    const random=mulberry32((seed ^ 0x9E3779B9) >>> 0), alphabet='abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+    const tokens=[], seen=new Set();
+    while (tokens.length<count) {
+      let token='t';
+      for (let i=0;i<7;i++) token+=alphabet[Math.floor(random()*alphabet.length)];
+      if (!seen.has(token)) { seen.add(token); tokens.push(token); }
+    }
+    return tokens;
+  };
+  function config() {
+    const hidden = Number($('hidden').value), layers = Number($('layers').value), smallVocab = [...new Set($('vocab').value)].join('');
+    if (!Number.isInteger(hidden) || hidden < 8 || hidden > 512 || hidden % 8) throw Error('Hidden size must be a whole multiple of 8 (8–512).');
+    if (!Number.isInteger(layers) || layers < 1 || layers > 12) throw Error('Layers must be a whole number from 1 to 12.');
+    if (!smallVocab) throw Error('Enter at least one vocabulary character.');
+    $('vocab').value = smallVocab;
+    const seed=Number($('seed').value) || 42, tokens=useRandomTokenVocabulary ? randomTokenVocabulary(seed) : [...smallVocab];
+    return {hidden, layers, vocab:smallVocab, tokens, tokenMode:useRandomTokenVocabulary, seed};
+  }
+  function makeExports(c) {
+    exports = []; layerExports = []; tokenExport = c.tokens.join(','); const random = mulberry32(c.seed >>> 0), ff = c.hidden * 4, v = c.tokens.length, linearScale = Math.sqrt(1 / c.hidden);
+    // The Python exporter writes one comma-separated vector per token, joined by semicolons.
+    // Embeddings omit a redundant leading zero: 0.20 becomes .20 and -0.20 becomes -.20.
+    exports.push({name:'EMBEDDINGS', shape:`[${v}, ${c.hidden}]`, count:v*c.hidden, text:embeddingValues(v, c.hidden, random)});
+    for (let i=1; i<=c.layers; i++) {
+      const firstWeight = exports.length;
+      add(`LAYER_${i}_WQ`, `[${c.hidden}, ${c.hidden}]`, c.hidden*c.hidden, random, linearScale);
+      add(`LAYER_${i}_WK`, `[${c.hidden}, ${c.hidden}]`, c.hidden*c.hidden, random, linearScale);
+      add(`LAYER_${i}_WV`, `[${c.hidden}, ${c.hidden}]`, c.hidden*c.hidden, random, linearScale);
+      add(`LAYER_${i}_WO`, `[${c.hidden}, ${c.hidden}]`, c.hidden*c.hidden, random, linearScale);
+      add(`LAYER_${i}_W1`, `[${ff}, ${c.hidden}]`, ff*c.hidden, random, linearScale);
+      add(`LAYER_${i}_W2`, `[${c.hidden}, ${ff}]`, c.hidden*ff, random, Math.sqrt(1/ff));
+      add(`LAYER_${i}_W1_BIAS`, `[${ff}]`, ff, random, linearScale);
+      add(`LAYER_${i}_W2_BIAS`, `[${c.hidden}]`, c.hidden, random, Math.sqrt(1/ff));
+      const parts = exports.slice(firstWeight);
+      layerExports.push({name:`LAYER_${i}_WEIGHTS`, count:parts.reduce((n, part) => n + part.count, 0), text:parts.map(part => part.text).join(','), order:'WQ, WK, WV, WO, W1, W2, W1_BIAS, W2_BIAS'});
+    }
+    add('WOUT', `[${v}, ${c.hidden}]`, v*c.hidden, random, linearScale);
+    // Match the Python convenience export: the final layer bundle ends with WOUT.
+    const finalLayerExport = layerExports.at(-1), woutExport = exports.at(-1);
+    finalLayerExport.text += `,${woutExport.text}`;
+    finalLayerExport.count += woutExport.count;
+    finalLayerExport.order += ', WOUT';
+    combined = exports.filter(e => e.name !== 'EMBEDDINGS').map(e => e.text).join(',');
+    return ff;
+  }
+  function copy(text, label) { navigator.clipboard.writeText(text).then(() => { $('notice').className='notice ok'; $('notice').textContent=`Copied ${label}.`; log(`Copied ${label}.`); }).catch(() => { $('notice').textContent='Clipboard access was blocked; select and copy the text manually.'; }); }
+  function render() {
+    let c, ff; try { c=config(); ff=makeExports(c); } catch(e) { $('notice').className='notice'; $('notice').textContent=e.message; log(`Validation: ${e.message}`); return; }
+    const headDim=c.hidden/4, allCount=exports.reduce((n,e)=>n+e.count,0), nonEmbed=allCount-exports[0].count;
+    $('architecture').innerHTML = `<div class="node"><strong>Embedding</strong>${c.tokens.length} × ${c.hidden}</div><span class="arrow">→</span>${Array.from({length:c.layers},(_,i)=>`<div class="node layer-node"><strong>Layer ${i+1}</strong>4 heads × ${headDim}<br>RoPE + MLP</div>${i<c.layers-1?'<span class="arrow">→</span>':''}`).join('')}<span class="arrow">→</span><div class="node"><strong>WOUT</strong>${c.hidden} → ${c.tokens.length}</div>`;
+    $('summary').innerHTML = `<div class="stat"><b>${c.hidden}</b><span>hidden size</span></div><div class="stat"><b>4 × ${headDim}</b><span>heads × head dim</span></div><div class="stat"><b>${ff}</b><span>feed-forward size</span></div><div class="stat"><b>${c.layers}</b><span>transformer layers</span></div><div class="stat"><b>${c.tokens.length.toLocaleString()}</b><span>vocabulary tokens</span></div><div class="stat"><b>${allCount.toLocaleString()}</b><span>all parameters</span></div>`;
+    const embedding = exports[0];
+    const card = (e, meta) => `<article class="export-card"><div class="export-head"><div><h3>${e.name}</h3><div class="meta">${meta}</div></div><button class="copy-one" data-name="${e.name}">Copy</button></div><textarea readonly spellcheck="false" aria-label="${e.name} export">${e.text}</textarea></article>`;
+    const tokenCard = `<article class="export-card"><div class="export-head"><div><h3>TOKENS — embedding row order</h3><div class="meta">${c.tokens.length.toLocaleString()} comma-separated tokens · token N uses embedding row N · ${c.tokenMode?'deterministic random BPE-style test tokens':'one-character debug tokens'}</div></div><button class="copy-tokens">Copy tokens</button></div><textarea readonly spellcheck="false" aria-label="token export">${tokenExport}</textarea></article>`;
+    const embeddingSavingText=embeddingSpaceSavings ? ` · compact decimal form saved ${embeddingSpaceSavings.saved.toLocaleString()} characters (${(100*embeddingSpaceSavings.saved/embeddingSpaceSavings.before).toFixed(1)}%; ${embeddingSpaceSavings.before.toLocaleString()} → ${embeddingSpaceSavings.after.toLocaleString()})` : '';
+    $('exportList').innerHTML = tokenCard + card(embedding, `shape ${embedding.shape} · ${embedding.count.toLocaleString()} values · rows separated by semicolons; row N matches token N above${embeddingSavingText}`) + layerExports.map(e => card(e, `${e.count.toLocaleString()} values · order: ${e.order}`)).join('');
+    const copyable = [embedding, ...layerExports];
+    document.querySelectorAll('.copy-one').forEach(btn => btn.addEventListener('click', () => { const e=copyable.find(item => item.name === btn.dataset.name); copy(e.text, e.name); }));
+    document.querySelector('.copy-tokens').addEventListener('click', () => copy(tokenExport, 'token vocabulary'));
+    lastConfig = c; kvCacheState = null;
+    if (c.tokenMode) { $('promptLabel').firstChild.textContent='Prompt token IDs (comma-separated)'; $('nextTokenLabel').firstChild.textContent='New token ID'; $('debugHint').textContent='For the 1,000-token test vocabulary, use zero-based IDs such as prompt “0, 1, 2” and new token “3”. The debug output lists the 20 most likely next tokens.'; $('prompt').value='0,1,2'; $('nextToken').value='3'; }
+    else { $('promptLabel').firstChild.textContent='Prompt / KV-cache prefix'; $('nextTokenLabel').firstChild.textContent='New token'; $('debugHint').textContent='Full debug shows all token calculations. “Debug appended token” builds a K/V cache from the prompt internally, then shows only the work for the new token at each layer.'; $('prompt').value=[...$('prompt').value].every(ch => c.vocab.includes(ch)) ? $('prompt').value : c.vocab; }
+    $('notice').className='notice ok'; $('notice').textContent=`Generated ${allCount.toLocaleString()} seeded random parameters${c.tokenMode?' for 1,000 tokens':''}.`;
+    log(`Generated: hidden=${c.hidden}, layers=${c.layers}, heads=4, head_dim=${headDim}, FF=${ff}, tokens=${c.tokens.length}, seed=${c.seed}.`);
+  }
+  const numberList = text => text.replaceAll(';', ',').split(',').map(Number);
+  // Newlines after each top-level row make individual token vectors easy to spot.
+  const show = (value, depth=0) => Array.isArray(value) ? `[${value.map(item => show(item, depth + 1)).join(depth === 0 ? ',\n\n' : ', ')}]` : Number(value).toFixed(6);
+  const dot = (row, vector, offset=0) => row.reduce((sum, weight, index) => sum + weight * vector[offset + index], 0);
+  const linear = (input, weights, rows, columns, bias=null) => Array.from({length:rows}, (_, r) => dot(weights.slice(r*columns, (r+1)*columns), input) + (bias ? bias[r] : 0));
+  const rmsNorm = vector => { const mean = vector.reduce((s,x) => s+x*x,0)/vector.length; return vector.map(x => x/Math.sqrt(mean+1e-5)); };
+  const softmax = vector => { const max=Math.max(...vector.filter(Number.isFinite)); const exps=vector.map(x => Number.isFinite(x)?Math.exp(x-max):0); const sum=exps.reduce((a,b)=>a+b,0); return exps.map(x=>x/sum); };
+  const vocabularyLabels = c => c.tokenMode ? c.tokens : [...c.vocab];
+  // ByteLevel BPE uses Ġ internally to mean a leading normal space.
+  const scratchTokenText = token => String(token).replaceAll('Ġ', ' ');
+  function debugTokenIds(c, text) {
+    if (!c.tokenMode) {
+      if (!text || [...text].some(ch=>!c.vocab.includes(ch))) throw Error(`Prompt must contain only vocabulary characters: ${c.vocab}`);
+      return [...text].map(ch=>c.vocab.indexOf(ch));
+    }
+    const pieces=text.split(',').map(piece=>piece.trim()).filter(Boolean);
+    if (!pieces.length || pieces.some(piece=>!/^\d+$/.test(piece))) throw Error('Enter comma-separated token IDs, for example: 0, 1, 2');
+    const ids=pieces.map(Number);
+    if (ids.some(id=>id<0 || id>=c.tokens.length)) throw Error(`Token IDs must be from 0 through ${c.tokens.length-1}.`);
+    return ids;
+  }
+  function probabilityDisplay(c, probabilities) {
+    const labels=vocabularyLabels(c), entries=probabilities.map((probability,id)=>({id,label:labels[id],probability}));
+    const visible=entries.length>64 ? entries.sort((a,b)=>b.probability-a.probability).slice(0,20) : entries;
+    return `${entries.length>64 ? 'Top 20 of '+entries.length+' tokens by probability:\n' : ''}${visible.map(entry=>`  ${entry.id} (${entry.label}): ${entry.probability.toFixed(6)}`).join('\n')}`;
+  }
+  function renderDebugSections(sections) {
+    const container=$('debugSections'); container.replaceChildren();
+    sections.forEach(section => { if (section.layer) { const heading=document.createElement('h2'); heading.className='debug-layer'; heading.textContent=section.layer; container.append(heading); return; } const card=document.createElement('article'), title=document.createElement('h3'), values=document.createElement('pre'); card.className='debug-section'; title.textContent=section.name; values.textContent=section.value; card.append(title,values); container.append(card); });
+  }
+  function layerWeights(byName, layer, c) {
+    const ff=c.hidden*4, packed=byName[`LAYER_${layer}_WEIGHTS`], sizes=[c.hidden*c.hidden,c.hidden*c.hidden,c.hidden*c.hidden,c.hidden*c.hidden,ff*c.hidden,c.hidden*ff,ff,c.hidden]; let cursor=0;
+    const next=()=>{ const part=packed.slice(cursor,cursor+sizes.shift()); cursor+=part.length; return part; };
+    return [next(),next(),next(),next(),next(),next(),next(),next()];
+  }
+  function splitHeads(vector, c) { const headDim=c.hidden/4; return Array.from({length:4},(_,h)=>vector.slice(h*headDim,(h+1)*headDim)); }
+  function rotateOne(heads, position, c) { const headDim=c.hidden/4; return heads.map(head => head.flatMap((value,index) => index%2 ? [] : (() => { const angle=position*Math.pow(10000,-(2*(index/2))/headDim), cosine=Math.cos(angle), sine=Math.sin(angle); return [value*cosine-head[index+1]*sine,value*sine+head[index+1]*cosine]; })())); }
+  function finishLayer(input, headOutput, weights, c) {
+    const [,,,,w1,w2,b1,b2]=weights, joined=headOutput.flat(), attentionOutput=linear(joined,weights[3],c.hidden,c.hidden), attentionResidual=input.map((z,j)=>z+attentionOutput[j]), afterAttention=rmsNorm(attentionResidual), w1Output=linear(afterAttention,w1,c.hidden*4,c.hidden,b1), activated=w1Output.map(z=>z>=0?z:z*.01), w2Weighted=linear(activated,w2,c.hidden,c.hidden*4), w2Output=w2Weighted.map((z,j)=>z+b2[j]), mlpResidual=afterAttention.map((z,j)=>z+w2Output[j]);
+    return {joined,attentionOutput,attentionResidual,afterAttention,w1Output,activated,w2Weighted,w2Output,mlpResidual,output:rmsNorm(mlpResidual)};
+  }
+  function cachedAppendDebug() {
+    if (!lastConfig) return; const c=lastConfig, prefix=$('prompt').value, newToken=$('nextToken').value; let prefixIds, nextId;
+    try { prefixIds=debugTokenIds(c,prefix); const nextIds=debugTokenIds(c,newToken); if (nextIds.length!==1) throw Error('New token must be exactly one token ID or one vocabulary character.'); nextId=nextIds[0]; }
+    catch(error) { const message=error.message; $('debug').textContent=message; renderDebugSections([{name:'KV-cache validation',value:message}]); return; }
+    const byName=Object.fromEntries([...exports,...layerExports].map(e=>[e.name,numberList(e.text)])), ff=c.hidden*4, prefixKey=prefixIds.join(','); let cache, cacheWasReused=kvCacheState?.prefix === prefixKey;
+    if (cacheWasReused) { cache=kvCacheState.cache; } else { cache=Array.from({length:c.layers},()=>({k:Array.from({length:4},()=>[]),v:Array.from({length:4},()=>[])})); // Prefill creates the K/V cache once; it is not part of the append trace.
+      for (let position=0; position<prefixIds.length; position++) { let state=byName.EMBEDDINGS.slice(prefixIds[position]*c.hidden,(prefixIds[position]+1)*c.hidden); for (let layer=1; layer<=c.layers; layer++) { const weights=layerWeights(byName,layer,c), q=splitHeads(linear(state,weights[0],c.hidden,c.hidden),c), k=rotateOne(splitHeads(linear(state,weights[1],c.hidden,c.hidden),c),position,c), v=splitHeads(linear(state,weights[2],c.hidden,c.hidden),c); const qRot=rotateOne(q,position,c), current=cache[layer-1]; k.forEach((head,h)=>current.k[h].push(head)); v.forEach((head,h)=>current.v[h].push(head)); const headOutput=Array.from({length:4},(_,h)=>{const probs=softmax(current.k[h].map(key=>dot(qRot[h],key)/Math.sqrt(c.hidden/4))); return Array.from({length:c.hidden/4},(_,d)=>probs.reduce((sum,p,i)=>sum+p*current.v[h][i][d],0));}); state=finishLayer(state,headOutput,weights,c).output; } } }
+    const lines=['=== KV-CACHE APPENDED-TOKEN DEBUG — exact exported 2-decimal weights ===',`Cached prefix: ${prefix}`,`New token: ${newToken} at position ${prefixIds.length}`,cacheWasReused ? 'Reused the existing in-memory K/V cache; previous tokens were not recalculated.' : `Built a new K/V cache for the ${prefixIds.length}-token prefix.`, `Each layer reuses ${prefixIds.length} cached K/V entries, then calculates one new query, key, value, attention output, and MLP output.`], sections=[{name:'KV-cache append setup',value:lines.join('\n')}]; const write=(name,value)=>{const formatted=show(value); lines.push(`\n--- ${name} ---\n${formatted}`); sections.push({name,value:formatted});}; let state=byName.EMBEDDINGS.slice(nextId*c.hidden,(nextId+1)*c.hidden);
+    for (let layer=1; layer<=c.layers; layer++) { const weights=layerWeights(byName,layer,c), current=cache[layer-1], position=prefixIds.length; sections.push({layer:`Layer ${layer} — appended token only`}); lines.push(`\n========================= LAYER ${layer}: APPENDED TOKEN ONLY =========================`); write('New-token layer input',state); const qRaw=linear(state,weights[0],c.hidden,c.hidden), kRaw=linear(state,weights[1],c.hidden,c.hidden), vRaw=linear(state,weights[2],c.hidden,c.hidden), q=rotateOne(splitHeads(qRaw,c),position,c), k=rotateOne(splitHeads(kRaw,c),position,c), v=splitHeads(vRaw,c); write('New-token Q projection before RoPE',qRaw); write('New-token K projection before RoPE',kRaw); write('New-token V projection',vRaw); write('New-token Q after RoPE [head][head_dim]',q); write('New-token K after RoPE [head][head_dim]',k); write('Cached K/V entry count before append',Array.from({length:4},(_,h)=>[current.k[h].length,current.v[h].length])); k.forEach((head,h)=>current.k[h].push(head)); v.forEach((head,h)=>current.v[h].push(head)); const scores=Array.from({length:4},(_,h)=>current.k[h].map(key=>dot(q[h],key)/Math.sqrt(c.hidden/4))), attention=scores.map(softmax), headOutput=Array.from({length:4},(_,h)=>Array.from({length:c.hidden/4},(_,d)=>attention[h].reduce((sum,p,i)=>sum+p*current.v[h][i][d],0))); write('Attention scores against cached K plus new K [head][key position]',scores); write('Attention weights [head][key position]',attention); write('Per-head output for new token',headOutput); const result=finishLayer(state,headOutput,weights,c); write('Concatenated heads (new token)',result.joined); write('WO output (new token)',result.attentionOutput); write('Attention residual BEFORE RMSNorm',result.attentionResidual); write('Attention residual AFTER RMSNorm',result.afterAttention); write('W1 output before activation',result.w1Output); write('After Leaky ReLU',result.activated); write('W2 weighted sum BEFORE bias',result.w2Weighted); write('W2 output AFTER bias',result.w2Output); write('MLP residual BEFORE RMSNorm',result.mlpResidual); write('Layer output AFTER RMSNorm (new token)',result.output); state=result.output; }
+    const logits=linear(state,byName.WOUT,c.tokens.length,c.hidden), probs=softmax(logits), probabilityText=probabilityDisplay(c,probs); write('New-token logits',logits); sections.push({name:'Next-token probabilities after appended token',value:probabilityText}); lines.push(`\nNext-token probabilities after appended token:\n${probabilityText}`); const updatedPrefixIds=[...prefixIds,nextId]; kvCacheState={prefix:updatedPrefixIds.join(','),cache}; $('prompt').value=c.tokenMode ? updatedPrefixIds.join(',') : prefix+newToken; $('debug').textContent=lines.join('\n'); renderDebugSections(sections);
+  }
+  function debugInference() {
+    if (!lastConfig) return; const c=lastConfig, prompt=$('prompt').value; let ids;
+    try { ids=debugTokenIds(c,prompt); } catch(error) { const message=error.message; $('debug').textContent=message; renderDebugSections([{name:'Prompt validation',value:message}]); return; }
+    const byName = Object.fromEntries([...exports, ...layerExports].map(e => [e.name, numberList(e.text)]));
+    const ff=c.hidden*4, lines=[], sections=[];
+    const write=(name, value) => { const formatted=show(value); lines.push(`\n--- ${name} ---\n${formatted}`); sections.push({name,value:formatted}); };
+    const matrices=(flat, rows, cols) => Array.from({length:rows},(_,r)=>flat.slice(r*cols,(r+1)*cols));
+    let x=ids.map(id => byName.EMBEDDINGS.slice(id*c.hidden,(id+1)*c.hidden));
+    lines.push('=== FORWARD PASS DEBUG — exact exported 2-decimal weights ==='); lines.push(`Vocabulary: ${c.tokens.length} tokens`); lines.push(`Prompt: ${prompt}`); lines.push(`Input IDs: [${ids.join(', ')}]`); sections.push({name:'Forward-pass setup',value:`Exact exported 2-decimal weights\nVocabulary: ${c.tokens.length} tokens\nPrompt: ${prompt}\nInput IDs: [${ids.join(', ')}]`}); write('Token embeddings (no additive position vectors)', x);
+    for (let layer=1; layer<=c.layers; layer++) {
+      lines.push(`\n========================= LAYER ${layer} =========================`); sections.push({layer:`Layer ${layer} — attention + MLP block`}); write('Layer input', x);
+      const packed=byName[`LAYER_${layer}_WEIGHTS`], sizes=[c.hidden*c.hidden,c.hidden*c.hidden,c.hidden*c.hidden,c.hidden*c.hidden,ff*c.hidden,c.hidden*ff,ff,c.hidden]; let cursor=0;
+      const next=()=>{ const part=packed.slice(cursor,cursor+sizes.shift()); cursor+=part.length; return part; };
+      const [wq,wk,wv,wo,w1,w2,b1,b2]=[next(),next(),next(),next(),next(),next(),next(),next()];
+      const q=x.map(row=>linear(row,wq,c.hidden,c.hidden)), k=x.map(row=>linear(row,wk,c.hidden,c.hidden)), v=x.map(row=>linear(row,wv,c.hidden,c.hidden)); write('Q projection before RoPE',q); write('K projection before RoPE',k); write('V projection (unchanged by RoPE)',v);
+      const qHeads=q.map(row=>Array.from({length:4},(_,h)=>row.slice(h*c.hidden/4,(h+1)*c.hidden/4))), kHeads=k.map(row=>Array.from({length:4},(_,h)=>row.slice(h*c.hidden/4,(h+1)*c.hidden/4))), vHeads=v.map(row=>Array.from({length:4},(_,h)=>row.slice(h*c.hidden/4,(h+1)*c.hidden/4))); write('Q split into heads BEFORE RoPE [token][head][head_dim]',qHeads); write('K split into heads BEFORE RoPE [token][head][head_dim]',kHeads);
+      const headDim=c.hidden/4, pairCount=headDim/2, angles=Array.from({length:x.length},(_,pos)=>Array.from({length:pairCount},(_,pair)=>pos*Math.pow(10000,-(2*pair)/headDim))); write('RoPE angles radians [position][pair]',angles); write('RoPE cos [position][pair]',angles.map(row=>row.map(Math.cos))); write('RoPE sin [position][pair]',angles.map(row=>row.map(Math.sin)));
+      const rotate=(heads)=>heads.map((token,pos)=>token.map(head=>head.flatMap((value,index)=>index%2 ? [] : [value*Math.cos(angles[pos][index/2])-head[index+1]*Math.sin(angles[pos][index/2]), value*Math.sin(angles[pos][index/2])+head[index+1]*Math.cos(angles[pos][index/2])] )));
+      const qr=rotate(qHeads), kr=rotate(kHeads); write('Q after RoPE',qr); write('K after RoPE',kr); write('V split into heads (not rotated)',vHeads);
+      const scores=Array.from({length:4},(_,h)=>Array.from({length:x.length},(_,i)=>Array.from({length:x.length},(_,j)=>j>i ? -Infinity : dot(qr[i][h],kr[j][h])/Math.sqrt(headDim)))); const attention=scores.map(head=>head.map(softmax)); write('Masked attention scores [head][query][key]',scores); write('Attention weights [head][query][key]',attention);
+      const headOut=Array.from({length:x.length},(_,i)=>Array.from({length:4},(_,h)=>Array.from({length:headDim},(_,d)=>attention[h][i].reduce((sum,a,j)=>sum+a*vHeads[j][h][d],0)))); write('Per-head attention outputs [token][head][head_dim]',headOut);
+      const joined=headOut.map(token=>token.flat()), attentionOutput=joined.map(row=>linear(row,wo,c.hidden,c.hidden)), attentionResidual=x.map((row,i)=>row.map((z,j)=>z+attentionOutput[i][j])), afterAttention=attentionResidual.map(rmsNorm); write('Concatenated heads',joined); write('WO output',attentionOutput); write('Attention residual BEFORE RMSNorm',attentionResidual); write('Attention residual AFTER RMSNorm',afterAttention);
+      const w1Output=afterAttention.map(row=>linear(row,w1,ff,c.hidden,b1)), activated=w1Output.map(row=>row.map(z=>z>=0?z:z*.01)), w2Weighted=activated.map(row=>linear(row,w2,c.hidden,ff)), w2Output=w2Weighted.map(row=>row.map((z,j)=>z+b2[j])), mlpResidual=afterAttention.map((row,i)=>row.map((z,j)=>z+w2Output[i][j])); x=mlpResidual.map(rmsNorm); write('W1 output before activation',w1Output); write('After Leaky ReLU',activated); write('W2 weighted sum BEFORE bias',w2Weighted); write('W2 bias',b2); write('W2 output AFTER bias',w2Output); write('MLP residual BEFORE RMSNorm',mlpResidual); write('Layer output AFTER RMSNorm',x);
+    }
+    const logits=x.map(row=>linear(row,byName.WOUT,c.tokens.length,c.hidden)); write('Final hidden states passed into WOUT',x); write('Output logits',logits); const probs=softmax(logits.at(-1)), probabilityText=probabilityDisplay(c,probs); lines.push(`\nNext-token probabilities after final prompt token:\n${probabilityText}`); sections.push({name:'Next-token probabilities',value:probabilityText}); debugLines.push(`[${new Date().toLocaleTimeString()}] Ran exact-export inference trace for prompt "${prompt}".`); $('debug').textContent=lines.join('\n'); renderDebugSections(sections);
+  }
+  function scratchAlphabet() {
+    $('b64Alphabet').value=FIXED_BASE64_ALPHABET;
+    return [...FIXED_BASE64_ALPHABET];
+  }
+  function showB64(message, good=false) { const result=$('b64Result'); result.className=good?'notice ok':'notice'; result.textContent=message; }
+  function decodeB64Pair() {
+    try { const alphabet=scratchAlphabet(), pair=[...$('b64Pair').value]; if (pair.length!==2) throw Error('Enter exactly two encoded characters.'); const first=alphabet.indexOf(pair[0]), second=alphabet.indexOf(pair[1]); if (first<0 || second<0) throw Error('Both characters must appear in the alphabet.'); const packed=first*64+second, value=(packed-2048)/100; showB64(`Pair “${pair.join('')}”: indexes ${first+1}, ${second+1} → packed ${packed} → decoded value ${value.toFixed(2)}`,true); } catch(error) { showB64(error.message); }
+  }
+  function encodeB64Value() {
+    try { const alphabet=scratchAlphabet(), value=Number($('b64Value').value); if (!Number.isFinite(value)) throw Error('Enter a valid number.'); const packed=Math.round(value*100+2048); if (packed<0 || packed>4095) throw Error('This format supports values from −20.48 through +20.47.'); const pair=alphabet[Math.floor(packed/64)]+alphabet[packed%64], decoded=(packed-2048)/100; $('b64Pair').value=pair; showB64(`Value ${value}: packed ${packed} → pair “${pair}” → decoded value ${decoded.toFixed(2)}`,true); } catch(error) { showB64(error.message); }
+  }
+  function sixBitScale() {
+    const scale=Number($('sixBitScale').value);
+    if (!Number.isFinite(scale) || scale<=0) throw Error('The 6-bit layer scale must be a number greater than zero.');
+    return scale;
+  }
+  function generateSixBitTest() {
+    try {
+      const scale=sixBitScale(), count=Number($('sixBitCount').value);
+      if (!Number.isInteger(count) || count<1 || count>512) throw Error('Choose a whole number of test weights from 1 through 512.');
+      const random=mulberry32(((Number($('seed').value)||42) ^ 0x6B175) >>> 0), alphabet=scratchAlphabet();
+      const rawValues=Array.from({length:count},()=>((random()*63)-31.5)*scale);
+      const rows=rawValues.map((raw,index)=>{
+        const quantized=Math.max(-32,Math.min(31,Math.round(raw/scale))), character=alphabet[quantized+32], decoded=quantized*scale;
+        return `${index+1}: ${raw.toFixed(6)} → ${quantized} → ${character} → ${decoded.toFixed(6)}`;
+      });
+      $('sixBitEncoded').value=rows.map(row=>row.split(' → ')[2]).join('');
+      $('sixBitDecoded').value=rows.join('\n');
+      showB64(`Generated ${count} random 6-bit weights. Copy the encoded string and the separate layer scale.`,true);
+    } catch(error) { showB64(error.message); }
+  }
+  function encodeWholeLayers() {
+    try {
+      const alphabet=scratchAlphabet();
+      if (!layerExports.length) throw Error('Generate model weights first.');
+      const encodeValue=(value, location) => { const packed=Math.round(value*100+2048); if (packed<0 || packed>4095) throw Error(`${location} is ${value}, outside the encodable range −20.48 through +20.47.`); return alphabet[Math.floor(packed/64)]+alphabet[packed%64]; };
+      const target=$('b64LayerExports'); target.replaceChildren();
+      const encodeText=(text, location) => numberList(text).map((value,index)=>encodeValue(value,`${location} value ${index+1}`)).join('');
+      const embeddingRows=exports[0].text.split(';');
+      const encodedEmbeddings=embeddingRows.map((row,rowIndex)=>encodeText(row,`EMBEDDINGS row ${rowIndex+1}`)).join(',');
+      const encodedExports=[{name:'EMBEDDINGS',count:exports[0].count,encoded:encodedEmbeddings,order:'one Base64 embedding row per token; commas separate rows and are not Base64 characters',rowCount:embeddingRows.length}, ...layerExports.map(layer=>({...layer,encoded:encodeText(layer.text,layer.name)}))];
+      encodedExports.forEach(layer => {
+        const encoded=layer.encoded;
+        const card=document.createElement('article'), header=document.createElement('div'), info=document.createElement('div'), title=document.createElement('h3'), meta=document.createElement('div'), button=document.createElement('button'), field=document.createElement('textarea');
+        card.className='export-card'; header.className='export-head'; title.textContent=`${layer.name} — Base64 pairs`; meta.className='meta'; meta.textContent=`${layer.count.toLocaleString()} weights · ${encoded.length.toLocaleString()} characters · two characters per weight${layer.rowCount ? ` · ${layer.rowCount.toLocaleString()} comma-separated embedding rows` : ''} · ${layer.order}`; button.textContent='Copy encoded layer'; field.readOnly=true; field.spellcheck=false; field.value=encoded; info.append(title,meta); header.append(info,button); card.append(header,field); button.addEventListener('click',()=>copy(encoded,`${layer.name} Base64 pairs`)); target.append(card);
+      });
+      showB64(`Encoded embeddings plus ${layerExports.length} layer export${layerExports.length===1?'':'s'} using the selected 64-character alphabet.`,true);
+    } catch(error) { showB64(error.message); }
+  }
+  function decodePackedPairs(packed, alphabet, expectedCount, rowWidth=0) {
+    const chars=packed.replaceAll(',', '');
+    if (chars.length!==expectedCount*2) throw Error(`Expected ${expectedCount.toLocaleString()} packed values but found ${(chars.length/2).toLocaleString()}.`);
+    const pieces=new Array(expectedCount);
+    for (let index=0; index<expectedCount; index++) {
+      const first=alphabet.indexOf(chars[index*2]), second=alphabet.indexOf(chars[index*2+1]);
+      if (first<0 || second<0) throw Error(`Packed character ${index*2+1} is not in the selected Base64 alphabet.`);
+      const delimiter=index===expectedCount-1 ? '' : (rowWidth && (index+1)%rowWidth===0 ? ';' : ',');
+      pieces[index]=String((first*64+second-2048)/100)+delimiter;
+    }
+    return pieces.join('');
+  }
+  function decodePackedSixBit(packed, alphabet, expectedCount, scale, rowWidth=0) {
+    const chars=packed.replaceAll(',', '');
+    if (chars.length!==expectedCount) throw Error(`Expected ${expectedCount.toLocaleString()} 6-bit values but found ${chars.length.toLocaleString()}.`);
+    if (!Number.isFinite(scale) || scale<=0) throw Error('The imported 6-bit layer scale is invalid.');
+    const pieces=new Array(expectedCount);
+    for (let index=0; index<expectedCount; index++) {
+      const value=alphabet.indexOf(chars[index]);
+      if (value<0) throw Error(`Packed character ${index+1} is not in the fixed Base64 alphabet.`);
+      const delimiter=index===expectedCount-1 ? '' : (rowWidth && (index+1)%rowWidth===0 ? ';' : ',');
+      pieces[index]=String((value-32)*scale)+delimiter;
+    }
+    return pieces.join('');
+  }
+  function showActiveModelExports(c, sourceLabel) {
+    const embedding=exports.find(item=>item.name==='EMBEDDINGS'), card=(entry, description) => `<article class="export-card"><div class="export-head"><div><h3>${entry.name}</h3><div class="meta">${description}</div></div><button class="copy-one" data-name="${entry.name}">Copy</button></div><textarea readonly spellcheck="false">${entry.text}</textarea></article>`;
+    const tokenCard=`<article class="export-card"><div class="export-head"><div><h3>TOKENS — embedding row order</h3><div class="meta">${c.tokens.length.toLocaleString()} tokens · token N uses embedding row N · ${sourceLabel}</div></div><button class="copy-tokens">Copy tokens</button></div><textarea readonly spellcheck="false">${tokenExport}</textarea></article>`;
+    $('exportList').innerHTML=tokenCard+card(embedding,`shape [${c.tokens.length}, ${c.hidden}] · ${embedding.count.toLocaleString()} values · rows separated by semicolons; row N matches token N`)+layerExports.map(entry=>card(entry,`${entry.count.toLocaleString()} values · order: ${entry.order}`)).join('');
+    document.querySelector('.copy-tokens').addEventListener('click',()=>copy(tokenExport,'token vocabulary'));
+    document.querySelectorAll('.copy-one').forEach(button=>button.addEventListener('click',()=>{const entry=exports.concat(layerExports).find(item=>item.name===button.dataset.name); copy(entry.text,entry.name);}));
+  }
+  async function loadColabBundle() {
+    const file=$('bundleFile').files[0], notice=$('bundleNotice'), target=$('bundleExports');
+    if (!file) { notice.className='notice'; notice.textContent='Choose scratch_model_bundle.json first.'; return; }
+    try {
+      const bundle=JSON.parse(await file.text());
+      const isPairs=bundle.format === 'scratch-transformer-base64-pairs-v1', isSixBit=bundle.format === 'scratch-transformer-base64-6bit-layer-scales-v1';
+      if ((!isPairs && !isSixBit) || typeof bundle.embeddings !== 'string' || !bundle.layers || typeof bundle.tokens_csv !== 'string') throw Error('This is not a valid pair-format or 6-bit Scratch transformer Colab bundle.');
+      const makeCard=(name, contents, description) => { const card=document.createElement('article'), header=document.createElement('div'), info=document.createElement('div'), title=document.createElement('h3'), meta=document.createElement('div'), button=document.createElement('button'), field=document.createElement('textarea'); card.className='export-card'; header.className='export-head'; title.textContent=name; meta.className='meta'; meta.textContent=description; button.textContent='Copy'; field.readOnly=true; field.spellcheck=false; field.value=contents; info.append(title,meta); header.append(info,button); card.append(header,field); button.addEventListener('click',()=>copy(contents,name)); return card; };
+      target.replaceChildren(); const config=bundle.metadata || {}, vocabCount=config.vocabulary?.length ?? '?', separator=config.tokens_separator || ',', displayTokensCsv=scratchTokenText(bundle.tokens_csv), formatLabel=isSixBit?'6-bit characters':'Base64 pairs';
+      if (!Array.isArray(config.vocabulary) || !Number.isInteger(config.hidden) || !Number.isInteger(config.layers) || config.heads!==4) throw Error('Bundle metadata must contain a four-head vocabulary, hidden size, and layer count.');
+      const sourceAlphabet=config.alphabet || FIXED_BASE64_ALPHABET;
+      if ([...sourceAlphabet].length!==64 || new Set([...sourceAlphabet]).size!==64) throw Error('The bundle has no valid 64-character Base64 alphabet.');
+      const convertedAlphabet=sourceAlphabet!==FIXED_BASE64_ALPHABET;
+      const remapPacked=packed=>[...packed].map(character=>{
+        if (character===',') return ',';
+        const index=sourceAlphabet.indexOf(character);
+        if (index<0) throw Error(`Packed character “${character}” is not in this bundle's alphabet.`);
+        return FIXED_BASE64_ALPHABET[index];
+      }).join('');
+      const embeddingsPacked=remapPacked(bundle.embeddings);
+      const packedLayers=Object.fromEntries(Object.entries(bundle.layers).map(([name,contents])=>[name,remapPacked(contents)]));
+      target.append(makeCard('BPE TOKENS (embedding-row order)',displayTokensCsv,`${vocabCount} tokens · ${JSON.stringify(separator)}-separated text · leading spaces shown as normal spaces`));
+      const divisor=isSixBit?1:2;
+      target.append(makeCard(`EMBEDDINGS — ${formatLabel}`,embeddingsPacked,`${(embeddingsPacked.replaceAll(',','').length/divisor).toLocaleString()} encoded values · commas separate embedding rows${convertedAlphabet?' · converted to the fixed Scratch alphabet':''}`));
+      Object.entries(packedLayers).sort(([a],[b])=>a.localeCompare(b,undefined,{numeric:true})).forEach(([name,contents])=>target.append(makeCard(`${name} — ${formatLabel}`,contents,`${(contents.length/divisor).toLocaleString()} encoded values${convertedAlphabet?' · converted to the fixed Scratch alphabet':''}`)));
+      const alphabet=FIXED_BASE64_ALPHABET;
+      $('b64Alphabet').value=FIXED_BASE64_ALPHABET; saveSettings();
+      const hidden=config.hidden, layers=config.layers, tokens=config.vocabulary.map(scratchTokenText), vocabSize=tokens.length, baseLayerCount=12*hidden*hidden+5*hidden;
+      const scales=config.sixbit_scales;
+      if (isSixBit && (!scales || !(Number.isFinite(scales.embeddings) && scales.embeddings > 0) || !(Number.isFinite(scales.wout) && scales.wout > 0) || !scales.layers || Array.from({length:layers},(_,index)=>scales.layers[`LAYER${index+1}`]).every(scale => Number.isFinite(scale) && scale > 0)===false)) throw Error('This 6-bit bundle is missing its separate embedding, layer, or WOUT scales.');
+      if (isSixBit) {
+        const scaleText=[`EMBEDDINGS=${scales.embeddings}`,...Array.from({length:layers},(_,index)=>`LAYER${index+1}=${scales.layers[`LAYER${index+1}`]}`),`WOUT=${scales.wout}`].join('\n');
+        target.append(makeCard('6-BIT SCALES — copy separately',scaleText,'One scale for embeddings, each transformer layer, and WOUT.'));
+      }
+      const decode=isSixBit ? decodePackedSixBit : decodePackedPairs;
+      const embeddingText=isSixBit ? decode(embeddingsPacked,alphabet,vocabSize*hidden,scales.embeddings,hidden) : decode(embeddingsPacked,alphabet,vocabSize*hidden,hidden);
+      exports=[{name:'EMBEDDINGS',shape:`[${vocabSize}, ${hidden}]`,count:vocabSize*hidden,text:embeddingText}]; layerExports=[];
+      for (let layer=1;layer<=layers;layer++) {
+        const packed=packedLayers[`LAYER${layer}`] ?? packedLayers[`LAYER_${layer}`];
+        if (typeof packed!=='string') throw Error(`Missing packed Layer ${layer}.`);
+        const count=baseLayerCount+(layer===layers ? vocabSize*hidden : 0);
+        const text=isSixBit && layer===layers
+          ? decode(packed.slice(0,baseLayerCount),alphabet,baseLayerCount,scales.layers[`LAYER${layer}`])+','+decode(packed.slice(-vocabSize*hidden),alphabet,vocabSize*hidden,scales.wout)
+          : isSixBit ? decode(packed,alphabet,count,scales.layers[`LAYER${layer}`]) : decode(packed,alphabet,count);
+        layerExports.push({name:`LAYER_${layer}_WEIGHTS`,count,text,order:`WQ, WK, WV, WO, W1, W2, W1_BIAS, W2_BIAS${layer===layers?', WOUT':''}`});
+        if (layer===layers) { const encodedWout=packed.replaceAll(',','').slice(-vocabSize*hidden*(isSixBit?1:2)); const woutText=isSixBit ? decode(encodedWout,alphabet,vocabSize*hidden,scales.wout) : decode(encodedWout,alphabet,vocabSize*hidden); exports.push({name:'WOUT',shape:`[${vocabSize}, ${hidden}]`,count:vocabSize*hidden,text:woutText}); }
+      }
+      tokenExport=displayTokensCsv; combined=layerExports.map(layer=>layer.text).join(','); embeddingSpaceSavings=null; useRandomTokenVocabulary=true;
+      lastConfig={hidden,layers,vocab:'',tokens,tokenMode:true,seed:0}; kvCacheState=null;
+      $('promptLabel').firstChild.textContent='Prompt token IDs (comma-separated)'; $('nextTokenLabel').firstChild.textContent='New token ID'; $('debugHint').textContent='This is the active trained model. Use zero-based BPE token IDs such as “0, 1, 2” and a new token ID such as “3”.'; $('prompt').value='0,1,2'; $('nextToken').value='3';
+      showActiveModelExports(lastConfig,`trained model loaded from ${file.name}`);
+      notice.className='notice ok'; notice.textContent=`Loaded and activated ${file.name}: ${layers} layers, hidden ${hidden}, ${vocabSize} BPE tokens, ${formatLabel}${convertedAlphabet?' · automatically converted to the fixed Scratch alphabet':''}. Debug and Base64 export now use these trained weights.`;
+    } catch(error) { notice.className='notice'; notice.textContent=`Could not load bundle: ${error.message}`; target.replaceChildren(); }
+  }
+  savedFieldIds.forEach(id=>$(id).addEventListener('input',saveSettings));
+  $('generate').addEventListener('click', () => { useRandomTokenVocabulary=false; saveSettings(); render(); }); $('generate1000').addEventListener('click', () => { useRandomTokenVocabulary=true; saveSettings(); render(); }); $('copyAll').addEventListener('click', () => copy(combined, 'combined weights (without embeddings)')); $('runDebug').addEventListener('click', debugInference); $('runCacheDebug').addEventListener('click', cachedAppendDebug); $('copyDebug').addEventListener('click', () => copy($('debug').textContent, 'debug trace')); $('decodeB64').addEventListener('click', decodeB64Pair); $('encodeB64').addEventListener('click', encodeB64Value); $('encodeLayers').addEventListener('click', encodeWholeLayers); $('copyB64').addEventListener('click', () => copy($('b64Result').textContent, 'Base64 test result')); $('generateSixBit').addEventListener('click', generateSixBitTest); $('copySixBit').addEventListener('click', () => copy($('sixBitEncoded').value, '6-bit encoded test weights')); $('copySixBitScale').addEventListener('click', () => copy(String(sixBitScale()), '6-bit layer scale')); $('loadBundle').addEventListener('click', loadColabBundle);
+  restoreSettings(); render();
+})();
+</script>
+</body>
+</html>
