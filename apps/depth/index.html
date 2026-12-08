@@ -47,6 +47,10 @@ label{font-size:14px;color:var(--muted);display:inline-flex;align-items:center;g
 .pane canvas{max-width:100%;max-height:70vh;display:block;background:#000}
 .pane .tag{font-size:12px;color:var(--muted)}
 #c3d{cursor:grab;touch-action:none}
+#pane-pts{width:100%}
+#cpts{width:100%;height:72vh;max-height:none;cursor:grab;touch-action:none;background:#0b0b0b}
+#cpts.drag{cursor:grabbing}
+input[type=range]{width:110px;accent-color:var(--accent)}
 .empty{text-align:center;color:var(--muted);padding:30px}
 .empty .big{font-size:22px;color:var(--text);margin:0 0 8px}
 .drop{position:absolute;inset:0;display:grid;place-items:center;background:rgba(81,141,213,.15);border:2px dashed var(--accent);font-size:20px}
@@ -85,6 +89,7 @@ label{font-size:14px;color:var(--muted);display:inline-flex;align-items:center;g
       <select id="view">
         <option value="side">Side by side</option>
         <option value="depth">Depth only</option>
+        <option value="points">3D points (orbit)</option>
         <option value="3d">3D tilt</option>
       </select>
     </label>
@@ -96,7 +101,22 @@ label{font-size:14px;color:var(--muted);display:inline-flex;align-items:center;g
       </select>
     </label>
     <button type="button" id="btn-save" disabled>Save depth PNG</button>
+    <button type="button" id="btn-ply" disabled hidden title="Save the point cloud as a .ply file (opens in Blender, MeshLab and more)">Save 3D (.ply)</button>
     <span class="fps" id="fps"></span>
+  </div>
+
+  <div class="row" id="pts-controls" hidden>
+    <label>Point colors
+      <select id="pcolor">
+        <option value="image">Image colors</option>
+        <option value="depth">Depth colors</option>
+      </select>
+    </label>
+    <label>Depth <input type="range" id="pstrength" min="0" max="3" step="0.05" value="1"></label>
+    <label>Point size <input type="range" id="psize" min="0.5" max="6" step="0.1" value="1.6"></label>
+    <label><input type="checkbox" id="pauto"> Auto-rotate</label>
+    <button type="button" id="preset">Reset view</button>
+    <span class="fps">Drag to rotate · right-drag or Shift-drag to move · scroll or pinch to zoom</span>
   </div>
 
   <div class="stage" id="stage">
@@ -108,6 +128,7 @@ label{font-size:14px;color:var(--muted);display:inline-flex;align-items:center;g
     <div class="panes" id="panes" hidden>
       <div class="pane" id="pane-src"><canvas id="csrc"></canvas><span class="tag">Input</span></div>
       <div class="pane" id="pane-depth"><canvas id="cdepth"></canvas><span class="tag">Depth (brighter / warmer = closer)</span></div>
+      <div class="pane" id="pane-pts" hidden><canvas id="cpts"></canvas></div>
       <div class="pane" id="pane-3d" hidden><canvas id="c3d"></canvas><span class="tag">Move your mouse or drag to tilt</span></div>
     </div>
     <div class="drop" id="drop" hidden>Drop the image</div>
@@ -201,13 +222,17 @@ function showPanes() {
 function applyView() {
   const v = $('view').value;
   $('pane-src').hidden = v !== 'side';
-  $('pane-depth').hidden = v === '3d';
+  $('pane-depth').hidden = v === '3d' || v === 'points';
   $('pane-3d').hidden = v !== '3d';
+  $('pane-pts').hidden = v !== 'points';
+  $('pts-controls').hidden = v !== 'points';
+  $('btn-ply').hidden = v !== 'points';
   $('panes').classList.toggle('single', v !== 'side');
   if (v === '3d') draw3D();
+  if (v === 'points') { pts.upload(); pts.dirty = true; }
 }
 $('view').onchange = applyView;
-$('cmap').onchange = () => { if (lastDepth) paintDepth(lastDepth); };
+$('cmap').onchange = () => { if (lastDepth) paintDepth(lastDepth); pts.uploadLUT(); };
 
 function drawSource(src, w, h) {
   const s = Math.min(1, MAX_SIDE / Math.max(w, h));
@@ -234,7 +259,9 @@ function paintDepth(d) {
   }
   dctx.putImageData(img, 0, 0);
   $('btn-save').disabled = false;
+  $('btn-ply').disabled = false;
   if ($('view').value === '3d') draw3D();
+  if ($('view').value === 'points') pts.upload();
 }
 
 async function runDepth() {
@@ -394,6 +421,190 @@ c3d.addEventListener('pointerleave', () => { auto = true; });
   if (auto && $('view').value === '3d' && lastDepth) { tilt.x = Math.sin(t / 900); tilt.y = Math.cos(t / 1300) * .5; render3D(); }
   requestAnimationFrame(wobble);
 })(0);
+
+// ---------- 3D point cloud (WebGL2, orbit camera) ----------
+const pts = (() => {
+  const cv = $('cpts');
+  const gl = cv.getContext('webgl2', { antialias: true });
+  const api = { dirty: true, upload() {}, uploadLUT() {} };
+  if (!gl) { $('pane-pts').innerHTML = '<p class="empty">Your browser does not support WebGL2, which the 3D view needs.</p>'; return api; }
+
+  const vs = `#version 300 es
+    in vec2 uv;
+    uniform sampler2D dep, img, lut;
+    uniform mat4 mvp;
+    uniform float strength, aspect, sizePx, colorMode;
+    out vec3 col;
+    void main() {
+      float d = texture(dep, uv).r;                       // 1 = closest, 0 = farthest
+      vec3 p = vec3((uv.x - .5) * aspect, .5 - uv.y, (d - .5) * strength);
+      gl_Position = mvp * vec4(p, 1.);
+      gl_PointSize = max(1., sizePx / gl_Position.w);
+      col = colorMode < .5 ? texture(img, uv).rgb : texture(lut, vec2(d, .5)).rgb;
+    }`;
+  const fs = `#version 300 es
+    precision mediump float;
+    in vec3 col; out vec4 o;
+    void main() { o = vec4(col, 1.); }`;
+  const sh = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s)); return s; };
+  const prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(prog); gl.useProgram(prog);
+  const U = n => gl.getUniformLocation(prog, n);
+  gl.uniform1i(U('dep'), 0); gl.uniform1i(U('img'), 1); gl.uniform1i(U('lut'), 2);
+
+  const tex = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+    for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE],
+      [gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    return t; };
+  const tDep = tex(), tImg = tex(), tLut = tex();
+  gl.bindTexture(gl.TEXTURE_2D, tLut);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+
+  // one vertex per pixel; its uv picks the depth and color
+  const vao = gl.createVertexArray(), buf = gl.createBuffer();
+  let gw = 0, gh = 0, count = 0;
+  function grid(w, h) {
+    if (w === gw && h === gh) return;
+    gw = w; gh = h; count = w * h;
+    const a = new Float32Array(count * 2);
+    for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++) { a[i++] = (x + .5) / w; a[i++] = (y + .5) / h; }
+    gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, a, gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(prog, 'uv');
+    gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  }
+
+  api.uploadLUT = () => {
+    const l = LUTS[$('cmap').value], rgba = new Uint8Array(256 * 4);
+    for (let i = 0; i < 256; i++) { rgba[i*4] = l[i*3]; rgba[i*4+1] = l[i*3+1]; rgba[i*4+2] = l[i*3+2]; rgba[i*4+3] = 255; }
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, tLut);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
+    api.dirty = true;
+  };
+  api.uploadLUT();
+
+  api.upload = () => {
+    if (!lastDepth || $('view').value !== 'points') return;
+    const { data, width, height } = lastDepth;
+    // stretch depth to 0..1 like the 2D view
+    let lo = 255, hi = 0;
+    for (let i = 0; i < data.length; i++) { const v = data[i]; if (v < lo) lo = v; if (v > hi) hi = v; }
+    const k = hi > lo ? 255 / (hi - lo) : 1, n = new Uint8Array(data.length);
+    for (let i = 0; i < data.length; i++) n[i] = (data[i] - lo) * k;
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tDep);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, width, height, 0, gl.RED, gl.UNSIGNED_BYTE, n);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, tImg);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, csrc);
+    grid(width, height);
+    api.aspect = width / height;
+    api.dirty = true;
+  };
+
+  // ---- camera ----
+  const cam = { yaw: -0.5, pitch: 0.25, dist: 2.2, panX: 0, panY: 0 };
+  const reset = () => { Object.assign(cam, { yaw: -0.5, pitch: 0.25, dist: 2.2, panX: 0, panY: 0 }); api.dirty = true; };
+  $('preset').onclick = reset;
+  cv.addEventListener('dblclick', reset);
+
+  const mul = (a, b) => { const o = new Float32Array(16);
+    for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k*4+r] * b[c*4+k]; o[c*4+r] = s; } return o; };
+  const persp = (fov, asp, n, f) => { const t = 1 / Math.tan(fov / 2);
+    return new Float32Array([t/asp,0,0,0, 0,t,0,0, 0,0,(f+n)/(n-f),-1, 0,0,2*f*n/(n-f),0]); };
+  const trans = (x, y, z) => new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, x,y,z,1]);
+  const rotX = a => { const c = Math.cos(a), s = Math.sin(a); return new Float32Array([1,0,0,0, 0,c,s,0, 0,-s,c,0, 0,0,0,1]); };
+  const rotY = a => { const c = Math.cos(a), s = Math.sin(a); return new Float32Array([c,0,-s,0, 0,1,0,0, s,0,c,0, 0,0,0,1]); };
+  const FOV = 50 * Math.PI / 180;
+
+  // pointer controls: left-drag orbit (all the way round), right/shift-drag pan, wheel/pinch zoom
+  const ptrs = new Map(); let pinch0 = 0, dist0 = 0;
+  cv.addEventListener('contextmenu', e => e.preventDefault());
+  cv.addEventListener('pointerdown', e => {
+    cv.setPointerCapture(e.pointerId); cv.classList.add('drag');
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, pan: e.button === 2 || e.shiftKey });
+    if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y); dist0 = cam.dist; }
+  });
+  cv.addEventListener('pointermove', e => {
+    const p = ptrs.get(e.pointerId); if (!p) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y;
+    if (ptrs.size === 2) {
+      p.x = e.clientX; p.y = e.clientY;
+      const [a, b] = [...ptrs.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinch0) cam.dist = Math.min(20, Math.max(0.2, dist0 * pinch0 / d));
+    } else if (p.pan) {
+      const s = cam.dist * Math.tan(FOV / 2) * 2 / cv.clientHeight;
+      cam.panX += dx * s; cam.panY -= dy * s;
+    } else {
+      cam.yaw += dx * 0.008; cam.pitch += dy * 0.008;
+    }
+    p.x = e.clientX; p.y = e.clientY; api.dirty = true;
+  });
+  const up = e => { ptrs.delete(e.pointerId); if (!ptrs.size) cv.classList.remove('drag'); pinch0 = 0; };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  cv.addEventListener('wheel', e => { e.preventDefault(); cam.dist = Math.min(20, Math.max(0.2, cam.dist * Math.exp(e.deltaY * 0.0012))); api.dirty = true; }, { passive: false });
+  for (const id of ['pcolor', 'pstrength', 'psize']) $(id).addEventListener('input', () => api.dirty = true);
+
+  let lastT = performance.now();
+  function frame(t) {
+    const dt = Math.min(0.1, (t - lastT) / 1000); lastT = t;
+    if ($('view').value === 'points' && count) {
+      if ($('pauto').checked && !ptrs.size) { cam.yaw += dt * 0.5; api.dirty = true; }
+      const dpr = Math.min(2, devicePixelRatio || 1);
+      const W = Math.round(cv.clientWidth * dpr), H = Math.round(cv.clientHeight * dpr);
+      if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; api.dirty = true; }
+      if (api.dirty && W && H) {
+        api.dirty = false;
+        gl.viewport(0, 0, W, H);
+        gl.clearColor(0.043, 0.043, 0.043, 1); gl.enable(gl.DEPTH_TEST);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        const model = mul(rotX(cam.pitch), rotY(cam.yaw));
+        const view = trans(cam.panX, cam.panY, -cam.dist);
+        const mvp = mul(persp(FOV, W / H, 0.01, 100), mul(view, model));
+        gl.useProgram(prog);
+        gl.uniformMatrix4fv(U('mvp'), false, mvp);
+        gl.uniform1f(U('aspect'), api.aspect || 1);
+        gl.uniform1f(U('strength'), +$('pstrength').value);
+        gl.uniform1f(U('colorMode'), $('pcolor').value === 'image' ? 0 : 1);
+        // size so neighbouring points just touch at slider = 1
+        const f = 1 / Math.tan(FOV / 2);
+        gl.uniform1f(U('sizePx'), +$('psize').value * H * f / (2 * gh));
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tDep);
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, tImg);
+        gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, tLut);
+        gl.bindVertexArray(vao);
+        gl.drawArrays(gl.POINTS, 0, count);
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  return api;
+})();
+
+// ---------- save point cloud as PLY ----------
+$('btn-ply').onclick = () => {
+  if (!lastDepth) return;
+  const { data, width, height } = lastDepth;
+  const rgb = sctx.getImageData(0, 0, csrc.width, csrc.height).data;
+  let lo = 255, hi = 0;
+  for (const v of data) { if (v < lo) lo = v; if (v > hi) hi = v; }
+  const strength = +$('pstrength').value, aspect = width / height, n = width * height;
+  const head = `ply\nformat binary_little_endian 1.0\nelement vertex ${n}\nproperty float x\nproperty float y\nproperty float z\nproperty uchar red\nproperty uchar green\nproperty uchar blue\nend_header\n`;
+  const body = new DataView(new ArrayBuffer(n * 15));
+  for (let y = 0, i = 0; y < height; y++) for (let x = 0; x < width; x++, i++) {
+    const d = hi > lo ? (data[i] - lo) / (hi - lo) : 0, o = i * 15, c = i * 4;
+    body.setFloat32(o, ((x + .5) / width - .5) * aspect, true);
+    body.setFloat32(o + 4, .5 - (y + .5) / height, true);
+    body.setFloat32(o + 8, (d - .5) * strength, true);
+    body.setUint8(o + 12, rgb[c]); body.setUint8(o + 13, rgb[c + 1]); body.setUint8(o + 14, rgb[c + 2]);
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([head, body], { type: 'application/octet-stream' }));
+  a.download = 'depth-points.ply'; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
 </script>
 </body>
 </html>
