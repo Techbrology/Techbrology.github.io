@@ -341,7 +341,32 @@
       const bundle=JSON.parse(await file.text());
       const isPairs=bundle.format === 'scratch-transformer-base64-pairs-v1', isSixBit=bundle.format === 'scratch-transformer-base64-6bit-layer-scales-v1';
       if ((!isPairs && !isSixBit) || typeof bundle.embeddings !== 'string' || !bundle.layers || typeof bundle.tokens_csv !== 'string') throw Error('This is not a valid pair-format or 6-bit Scratch transformer Colab bundle.');
-      const makeCard=(name, contents, description) => { const card=document.createElement('article'), header=document.createElement('div'), info=document.createElement('div'), title=document.createElement('h3'), meta=document.createElement('div'), button=document.createElement('button'), field=document.createElement('textarea'); card.className='export-card'; header.className='export-head'; title.textContent=name; meta.className='meta'; meta.textContent=description; button.textContent='Copy'; field.readOnly=true; field.spellcheck=false; field.value=contents; info.append(title,meta); header.append(info,button); card.append(header,field); button.addEventListener('click',()=>copy(contents,name)); return card; };
+      const MAX_VALUES_PER_COPY_AREA=524288;
+      // Splits packed text into equal parts by value count (never mid-value); commas between embedding rows don't count as values.
+      const splitPacked=(contents, charsPerValue) => {
+        const total=contents.replaceAll(',','').length/charsPerValue;
+        if (total<=MAX_VALUES_PER_COPY_AREA) return [{text:contents,count:total}];
+        const partCount=Math.ceil(total/MAX_VALUES_PER_COPY_AREA), perPart=Math.ceil(total/partCount), parts=[];
+        let start=0, seen=0;
+        for (let index=0; index<contents.length && parts.length<partCount-1; index++) {
+          if (contents[index]===',') continue;
+          seen++;
+          if (seen===perPart*charsPerValue) { let end=index+1; if (contents[end]===',') end++; parts.push({text:contents.slice(start,end),count:perPart}); start=end; seen=0; }
+        }
+        parts.push({text:contents.slice(start),count:total-perPart*parts.length});
+        return parts;
+      };
+      const makeCard=(name, contents, description, charsPerValue=0) => {
+        const pieces=charsPerValue ? splitPacked(contents,charsPerValue) : [{text:contents}], fragment=document.createDocumentFragment();
+        pieces.forEach((piece,index) => {
+          const card=document.createElement('article'), header=document.createElement('div'), info=document.createElement('div'), title=document.createElement('h3'), meta=document.createElement('div'), button=document.createElement('button'), field=document.createElement('textarea');
+          const partName=pieces.length>1 ? `${name} — part ${index+1} of ${pieces.length}` : name;
+          card.className='export-card'; header.className='export-head'; title.textContent=partName; meta.className='meta';
+          meta.textContent=pieces.length>1 ? `${piece.count.toLocaleString()} values in this part · ${description} · over ${MAX_VALUES_PER_COPY_AREA.toLocaleString()} values, so split into ${pieces.length} equal copy areas; join them in order` : description;
+          button.textContent=pieces.length>1 ? `Copy part ${index+1}` : 'Copy'; field.readOnly=true; field.spellcheck=false; field.value=piece.text; info.append(title,meta); header.append(info,button); card.append(header,field); button.addEventListener('click',()=>copy(piece.text,partName)); fragment.append(card);
+        });
+        return fragment;
+      };
       target.replaceChildren(); const config=bundle.metadata || {}, vocabCount=config.vocabulary?.length ?? '?', separator=config.tokens_separator || ',', displayTokensCsv=scratchTokenText(bundle.tokens_csv), formatLabel=isSixBit?'6-bit characters':'Base64 pairs';
       if (!Array.isArray(config.vocabulary) || !Number.isInteger(config.hidden) || !Number.isInteger(config.layers) || config.heads!==4) throw Error('Bundle metadata must contain a four-head vocabulary, hidden size, and layer count.');
       const sourceAlphabet=config.alphabet || FIXED_BASE64_ALPHABET;
@@ -357,8 +382,8 @@
       const packedLayers=Object.fromEntries(Object.entries(bundle.layers).map(([name,contents])=>[name,remapPacked(contents)]));
       target.append(makeCard('BPE TOKENS (embedding-row order)',displayTokensCsv,`${vocabCount} tokens · ${JSON.stringify(separator)}-separated text · leading spaces shown as normal spaces`));
       const divisor=isSixBit?1:2;
-      target.append(makeCard(`EMBEDDINGS — ${formatLabel}`,embeddingsPacked,`${(embeddingsPacked.replaceAll(',','').length/divisor).toLocaleString()} encoded values · commas separate embedding rows${convertedAlphabet?' · converted to the fixed Scratch alphabet':''}`));
-      Object.entries(packedLayers).sort(([a],[b])=>a.localeCompare(b,undefined,{numeric:true})).forEach(([name,contents])=>target.append(makeCard(`${name} — ${formatLabel}`,contents,`${(contents.length/divisor).toLocaleString()} encoded values${convertedAlphabet?' · converted to the fixed Scratch alphabet':''}`)));
+      target.append(makeCard(`EMBEDDINGS — ${formatLabel}`,embeddingsPacked,`${(embeddingsPacked.replaceAll(',','').length/divisor).toLocaleString()} encoded values · commas separate embedding rows${convertedAlphabet?' · converted to the fixed Scratch alphabet':''}`,divisor));
+      Object.entries(packedLayers).sort(([a],[b])=>a.localeCompare(b,undefined,{numeric:true})).forEach(([name,contents])=>target.append(makeCard(`${name} — ${formatLabel}`,contents,`${(contents.length/divisor).toLocaleString()} encoded values${convertedAlphabet?' · converted to the fixed Scratch alphabet':''}`,divisor)));
       const alphabet=FIXED_BASE64_ALPHABET;
       $('b64Alphabet').value=FIXED_BASE64_ALPHABET; saveSettings();
       const hidden=config.hidden, layers=config.layers, tokens=config.vocabulary.map(scratchTokenText), vocabSize=tokens.length, baseLayerCount=12*hidden*hidden+5*hidden;
