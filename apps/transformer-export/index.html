@@ -387,11 +387,11 @@
       const alphabet=FIXED_BASE64_ALPHABET;
       $('b64Alphabet').value=FIXED_BASE64_ALPHABET; saveSettings();
       const hidden=config.hidden, layers=config.layers, tokens=config.vocabulary.map(scratchTokenText), vocabSize=tokens.length, baseLayerCount=12*hidden*hidden+5*hidden;
-      const scales=config.sixbit_scales;
-      if (isSixBit && (!scales || !(Number.isFinite(scales.embeddings) && scales.embeddings > 0) || !(Number.isFinite(scales.wout) && scales.wout > 0) || !scales.layers || Array.from({length:layers},(_,index)=>scales.layers[`LAYER${index+1}`]).every(scale => Number.isFinite(scale) && scale > 0)===false)) throw Error('This 6-bit bundle is missing its separate embedding, layer, or WOUT scales.');
+      const scales=config.sixbit_scales, tied=config.tie_weights===true; // Tied bundles reuse the embedding rows as WOUT; the last layer has no WOUT tail.
+      if (isSixBit && (!scales || !(Number.isFinite(scales.embeddings) && scales.embeddings > 0) || (!tied && !(Number.isFinite(scales.wout) && scales.wout > 0)) || !scales.layers || Array.from({length:layers},(_,index)=>scales.layers[`LAYER${index+1}`]).every(scale => Number.isFinite(scale) && scale > 0)===false)) throw Error('This 6-bit bundle is missing its separate embedding, layer, or WOUT scales.');
       if (isSixBit) {
-        const scaleText=[`EMBEDDINGS=${scales.embeddings}`,...Array.from({length:layers},(_,index)=>`LAYER${index+1}=${scales.layers[`LAYER${index+1}`]}`),`WOUT=${scales.wout}`].join('\n');
-        target.append(makeCard('6-BIT SCALES — copy separately',scaleText,'One scale for embeddings, each transformer layer, and WOUT.'));
+        const scaleText=[`EMBEDDINGS=${scales.embeddings}`,...Array.from({length:layers},(_,index)=>`LAYER${index+1}=${scales.layers[`LAYER${index+1}`]}`),tied ? 'WOUT=tied to EMBEDDINGS (uses the embedding scale)' : `WOUT=${scales.wout}`].join('\n');
+        target.append(makeCard('6-BIT SCALES — copy separately',scaleText,tied ? 'One scale for embeddings and each transformer layer. Tied weights: WOUT reuses the decoded embedding rows, so it has no separate scale.' : 'One scale for embeddings, each transformer layer, and WOUT.'));
       }
       const decode=isSixBit ? decodePackedSixBit : decodePackedPairs;
       const embeddingText=isSixBit ? decode(embeddingsPacked,alphabet,vocabSize*hidden,scales.embeddings,hidden) : decode(embeddingsPacked,alphabet,vocabSize*hidden,hidden);
@@ -399,18 +399,19 @@
       for (let layer=1;layer<=layers;layer++) {
         const packed=packedLayers[`LAYER${layer}`] ?? packedLayers[`LAYER_${layer}`];
         if (typeof packed!=='string') throw Error(`Missing packed Layer ${layer}.`);
-        const count=baseLayerCount+(layer===layers ? vocabSize*hidden : 0);
-        const text=isSixBit && layer===layers
+        const hasWoutTail=layer===layers && !tied, count=baseLayerCount+(hasWoutTail ? vocabSize*hidden : 0);
+        const text=isSixBit && hasWoutTail
           ? decode(packed.slice(0,baseLayerCount),alphabet,baseLayerCount,scales.layers[`LAYER${layer}`])+','+decode(packed.slice(-vocabSize*hidden),alphabet,vocabSize*hidden,scales.wout)
           : isSixBit ? decode(packed,alphabet,count,scales.layers[`LAYER${layer}`]) : decode(packed,alphabet,count);
-        layerExports.push({name:`LAYER_${layer}_WEIGHTS`,count,text,order:`WQ, WK, WV, WO, W1, W2, W1_BIAS, W2_BIAS${layer===layers?', WOUT':''}`});
-        if (layer===layers) { const encodedWout=packed.replaceAll(',','').slice(-vocabSize*hidden*(isSixBit?1:2)); const woutText=isSixBit ? decode(encodedWout,alphabet,vocabSize*hidden,scales.wout) : decode(encodedWout,alphabet,vocabSize*hidden); exports.push({name:'WOUT',shape:`[${vocabSize}, ${hidden}]`,count:vocabSize*hidden,text:woutText}); }
+        layerExports.push({name:`LAYER_${layer}_WEIGHTS`,count,text,order:`WQ, WK, WV, WO, W1, W2, W1_BIAS, W2_BIAS${hasWoutTail?', WOUT':''}`});
+        if (layer===layers && tied) exports.push({name:'WOUT',shape:`[${vocabSize}, ${hidden}]`,count:vocabSize*hidden,text:embeddingText});
+        if (hasWoutTail) { const encodedWout=packed.replaceAll(',','').slice(-vocabSize*hidden*(isSixBit?1:2)); const woutText=isSixBit ? decode(encodedWout,alphabet,vocabSize*hidden,scales.wout) : decode(encodedWout,alphabet,vocabSize*hidden); exports.push({name:'WOUT',shape:`[${vocabSize}, ${hidden}]`,count:vocabSize*hidden,text:woutText}); }
       }
       tokenExport=displayTokensCsv; combined=layerExports.map(layer=>layer.text).join(','); embeddingSpaceSavings=null; useRandomTokenVocabulary=true;
       lastConfig={hidden,layers,vocab:'',tokens,tokenMode:true,seed:0}; kvCacheState=null;
       $('promptLabel').firstChild.textContent='Prompt token IDs (comma-separated)'; $('nextTokenLabel').firstChild.textContent='New token ID'; $('debugHint').textContent='This is the active trained model. Use zero-based BPE token IDs such as “0, 1, 2” and a new token ID such as “3”.'; $('prompt').value='0,1,2'; $('nextToken').value='3';
       showActiveModelExports(lastConfig,`trained model loaded from ${file.name}`);
-      notice.className='notice ok'; notice.textContent=`Loaded and activated ${file.name}: ${layers} layers, hidden ${hidden}, ${vocabSize} BPE tokens, ${formatLabel}${convertedAlphabet?' · automatically converted to the fixed Scratch alphabet':''}. Debug and Base64 export now use these trained weights.`;
+      notice.className='notice ok'; notice.textContent=`Loaded and activated ${file.name}: ${layers} layers, hidden ${hidden}, ${vocabSize} BPE tokens, ${formatLabel}${tied?' · tied weights (WOUT = embeddings)':''}${convertedAlphabet?' · automatically converted to the fixed Scratch alphabet':''}. Debug and Base64 export now use these trained weights.`;
     } catch(error) { notice.className='notice'; notice.textContent=`Could not load bundle: ${error.message}`; target.replaceChildren(); }
   }
   savedFieldIds.forEach(id=>$(id).addEventListener('input',saveSettings));
