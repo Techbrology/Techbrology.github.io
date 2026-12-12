@@ -390,8 +390,10 @@
       const scales=config.sixbit_scales, tied=config.tie_weights===true; // Tied bundles reuse the embedding rows as WOUT; the last layer has no WOUT tail.
       if (isSixBit && (!scales || !(Number.isFinite(scales.embeddings) && scales.embeddings > 0) || (!tied && !(Number.isFinite(scales.wout) && scales.wout > 0)) || !scales.layers || Array.from({length:layers},(_,index)=>scales.layers[`LAYER${index+1}`]).every(scale => Number.isFinite(scale) && scale > 0)===false)) throw Error('This 6-bit bundle is missing its separate embedding, layer, or WOUT scales.');
       if (isSixBit) {
-        const scaleText=[`EMBEDDINGS=${scales.embeddings}`,...Array.from({length:layers},(_,index)=>`LAYER${index+1}=${scales.layers[`LAYER${index+1}`]}`),tied ? 'WOUT=tied to EMBEDDINGS (uses the embedding scale)' : `WOUT=${scales.wout}`].join('\n');
-        target.append(makeCard('6-BIT SCALES — copy separately',scaleText,tied ? 'One scale for embeddings and each transformer layer. Tied weights: WOUT reuses the decoded embedding rows, so it has no separate scale.' : 'One scale for embeddings, each transformer layer, and WOUT.'));
+        // Plain comma-separated scales in a fixed order: embeddings, each layer, then WOUT (left out when tied).
+        const scaleText=[scales.embeddings,...Array.from({length:layers},(_,index)=>scales.layers[`LAYER${index+1}`]),...(tied ? [] : [scales.wout])].join(',');
+        const scaleOrder=['EMBEDDINGS',...Array.from({length:layers},(_,index)=>`LAYER${index+1}`),...(tied ? [] : ['WOUT'])].join(', ');
+        target.append(makeCard('6-BIT SCALES — copy separately',scaleText,`${layers+(tied?1:2)} comma-separated scales · order: ${scaleOrder}${tied ? ' · tied weights: WOUT reuses the embedding rows and scale, so it has no scale of its own' : ''}`));
       }
       const decode=isSixBit ? decodePackedSixBit : decodePackedPairs;
       const embeddingText=isSixBit ? decode(embeddingsPacked,alphabet,vocabSize*hidden,scales.embeddings,hidden) : decode(embeddingsPacked,alphabet,vocabSize*hidden,hidden);
