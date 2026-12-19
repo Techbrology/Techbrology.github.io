@@ -17,6 +17,7 @@
     details { margin-top:18px; } summary { cursor:pointer; color:var(--accent); font-weight:650; } pre { max-height:300px; overflow:auto; margin:10px 0 0; padding:12px; background:#0c1120; border:1px solid var(--line); border-radius:9px; color:#c7d5f4; font:12px/1.42 ui-monospace,Consolas,monospace; white-space:pre-wrap; }
     #debugSections { display:grid; grid-template-columns:repeat(auto-fit,minmax(310px,1fr)); gap:12px; margin-top:15px; } .debug-layer { grid-column:1/-1; margin:8px 0 -2px; padding:8px 11px; border-left:4px solid var(--accent); background:#142236; color:var(--ink); font-size:1rem; } .debug-section { min-width:0; border:1px solid var(--line); border-radius:10px; background:#141b2b; padding:11px; } .debug-section h3 { margin:0; font-size:.88rem; color:var(--green); } .debug-section pre { max-height:280px; margin-bottom:0; } .raw-trace { display:none; }
     .sixbit-test { margin-top:18px; padding:14px; border:1px solid #466985; border-radius:10px; background:#111b2b; } .sixbit-test h3 { margin:0 0 5px; color:var(--green); font-size:.96rem; } .sixbit-columns { display:grid; grid-template-columns:minmax(180px,.42fr) minmax(0,1fr); gap:12px; margin-top:12px; } .sixbit-scale { padding:11px; border:1px solid #3a4768; border-radius:8px; background:#0c1120; } .sixbit-output { min-width:0; } .sixbit-output textarea { height:76px; border:1px solid var(--line); border-radius:7px; margin-top:5px; } @media(max-width:780px) { .sixbit-columns { grid-template-columns:1fr; } }
+    textarea.gen-text { height:150px; margin-top:5px; border:1px solid var(--line); border-radius:9px; font:14px/1.5 ui-monospace,Consolas,monospace; color:var(--ink); } .chat-settings { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin-top:14px; } .gen-odds { max-height:240px; }
     .notice { min-height:22px; color:var(--warn); margin:12px 0 0; font-size:.86rem; } .ok { color:var(--green); } @media(max-width:780px) { .grid { grid-template-columns:1fr; } .summary { grid-template-columns:repeat(2,1fr); } }
   </style>
 </head>
@@ -43,6 +44,24 @@
       <p class="hint">Every block: WQ, WK, WV, WO, W1, W2, W1 bias, W2 bias. Attention always has <b>4 heads</b>; RoPE rotates Q/K only. FF size is 4 × hidden size, Leaky ReLU slope is 0.01, and RMSNorm has no exported parameters.</p>
     </section>
   </div>
+  <section class="panel exports" id="chatPanel">
+    <h2>Text generation playground</h2>
+    <p class="hint">Runs the active model in your browser with a K/V cache. The default trained 6-bit bundle loads automatically; loading another bundle below replaces it. Type some text and the model predicts what comes next. Text is lowercased (the vocabulary has no capitals) and split into the longest matching tokens.</p>
+    <div id="chatStatus" class="notice">Loading the default model…</div>
+    <label for="genText" style="margin-top:10px">Text — generated words are added to the end, so you can keep editing and continuing</label>
+    <textarea id="genText" class="gen-text" spellcheck="false">the sun is</textarea>
+    <div class="actions"><button id="genRun">Generate</button><button id="genStep" class="secondary">Add one token</button><button id="genStop" class="secondary">Stop</button><button id="genPredict" class="secondary">Show next-token odds</button></div>
+    <div class="chat-settings">
+      <div><label for="genTemperature">Temperature</label><input id="genTemperature" type="number" value="0.8" min="0" max="3" step="0.05"><p class="hint">0 = always the most likely token.</p></div>
+      <div><label for="genTopK">Top-k</label><input id="genTopK" type="number" value="40" min="0" max="4096" step="1"><p class="hint">0 = off.</p></div>
+      <div><label for="genTopP">Top-p</label><input id="genTopP" type="number" value="0.95" min="0.01" max="1" step="0.01"><p class="hint">1 = off.</p></div>
+      <div><label for="genPresence">Presence penalty</label><input id="genPresence" type="number" value="0.3" min="-2" max="2" step="0.05"><p class="hint">Subtracted once from any token already in the text.</p></div>
+      <div><label for="genFrequency">Frequency penalty</label><input id="genFrequency" type="number" value="0.2" min="-2" max="2" step="0.05"><p class="hint">Subtracted for every time a token already appears.</p></div>
+      <div><label for="genMaxTokens">Max new tokens</label><input id="genMaxTokens" type="number" value="60" min="1" max="1000" step="1"></div>
+      <div><label for="genStopEos"><input id="genStopEos" type="checkbox" checked style="width:auto;margin-right:6px">Stop at &lt;eos&gt;</label><label for="genBanSpecial"><input id="genBanSpecial" type="checkbox" checked style="width:auto;margin-right:6px">Never pick &lt;special&gt; tokens</label></div>
+    </div>
+    <pre id="genOdds" class="gen-odds">Next-token odds appear here after generating.</pre>
+  </section>
   <section class="panel exports">
     <h2>Scratch Base64 pair decoder test</h2>
     <p class="hint">Uses your exact rule: <code>((firstIndex − 1) × 64 + (secondIndex − 1) − 2048) ÷ 100</code>. The fixed alphabet must be in precisely the same order as your Scratch list.</p>
@@ -335,10 +354,15 @@
     document.querySelectorAll('.copy-one').forEach(button=>button.addEventListener('click',()=>{const entry=exports.concat(layerExports).find(item=>item.name===button.dataset.name); copy(entry.text,entry.name);}));
   }
   async function loadColabBundle() {
-    const file=$('bundleFile').files[0], notice=$('bundleNotice'), target=$('bundleExports');
+    const file=$('bundleFile').files[0], notice=$('bundleNotice');
     if (!file) { notice.className='notice'; notice.textContent='Choose scratch_model_bundle.json first.'; return; }
+    await activateBundleText(await file.text(), file.name);
+  }
+  // Loads a bundle's JSON text (from the file picker or the hosted default) and makes it the active model.
+  async function activateBundleText(bundleText, sourceName) {
+    const file={name:sourceName}, notice=$('bundleNotice'), target=$('bundleExports');
     try {
-      const bundle=JSON.parse(await file.text());
+      const bundle=JSON.parse(bundleText);
       const isPairs=bundle.format === 'scratch-transformer-base64-pairs-v1', isSixBit=bundle.format === 'scratch-transformer-base64-6bit-layer-scales-v1';
       if ((!isPairs && !isSixBit) || typeof bundle.embeddings !== 'string' || !bundle.layers || typeof bundle.tokens_csv !== 'string') throw Error('This is not a valid pair-format or 6-bit Scratch transformer Colab bundle.');
       const MAX_VALUES_PER_COPY_AREA=524288;
@@ -410,15 +434,152 @@
         if (hasWoutTail) { const encodedWout=packed.replaceAll(',','').slice(-vocabSize*hidden*(isSixBit?1:2)); const woutText=isSixBit ? decode(encodedWout,alphabet,vocabSize*hidden,scales.wout) : decode(encodedWout,alphabet,vocabSize*hidden); exports.push({name:'WOUT',shape:`[${vocabSize}, ${hidden}]`,count:vocabSize*hidden,text:woutText}); }
       }
       tokenExport=displayTokensCsv; combined=layerExports.map(layer=>layer.text).join(','); embeddingSpaceSavings=null; useRandomTokenVocabulary=true;
-      lastConfig={hidden,layers,vocab:'',tokens,tokenMode:true,seed:0}; kvCacheState=null;
+      lastConfig={hidden,layers,vocab:'',tokens,tokenMode:true,seed:0,context:Number.isInteger(config.context)?config.context:0}; kvCacheState=null;
       $('promptLabel').firstChild.textContent='Prompt token IDs (comma-separated)'; $('nextTokenLabel').firstChild.textContent='New token ID'; $('debugHint').textContent='This is the active trained model. Use zero-based BPE token IDs such as “0, 1, 2” and a new token ID such as “3”.'; $('prompt').value='0,1,2'; $('nextToken').value='3';
       showActiveModelExports(lastConfig,`trained model loaded from ${file.name}`);
-      notice.className='notice ok'; notice.textContent=`Loaded and activated ${file.name}: ${layers} layers, hidden ${hidden}, ${vocabSize} BPE tokens, ${formatLabel}${tied?' · tied weights (WOUT = embeddings)':''}${convertedAlphabet?' · automatically converted to the fixed Scratch alphabet':''}. Debug and Base64 export now use these trained weights.`;
-    } catch(error) { notice.className='notice'; notice.textContent=`Could not load bundle: ${error.message}`; target.replaceChildren(); }
+      notice.className='notice ok'; notice.textContent=`Loaded and activated ${file.name}: ${layers} layers, hidden ${hidden}, ${vocabSize} BPE tokens, ${formatLabel}${tied?' · tied weights (WOUT = embeddings)':''}${convertedAlphabet?' · automatically converted to the fixed Scratch alphabet':''}. Debug, chat and Base64 export now use these trained weights.`;
+      resetChat(`Model ready: ${file.name} · ${layers} layers, hidden ${hidden}, ${vocabSize} tokens${tied?', tied weights':''}, context ${config.context || 'unknown'}.`);
+      return true;
+    } catch(error) { notice.className='notice'; notice.textContent=`Could not load bundle: ${error.message}`; target.replaceChildren(); return false; }
   }
   savedFieldIds.forEach(id=>$(id).addEventListener('input',saveSettings));
-  $('generate').addEventListener('click', () => { useRandomTokenVocabulary=false; saveSettings(); render(); }); $('generate1000').addEventListener('click', () => { useRandomTokenVocabulary=true; saveSettings(); render(); }); $('copyAll').addEventListener('click', () => copy(combined, 'combined weights (without embeddings)')); $('runDebug').addEventListener('click', debugInference); $('runCacheDebug').addEventListener('click', cachedAppendDebug); $('copyDebug').addEventListener('click', () => copy($('debug').textContent, 'debug trace')); $('decodeB64').addEventListener('click', decodeB64Pair); $('encodeB64').addEventListener('click', encodeB64Value); $('encodeLayers').addEventListener('click', encodeWholeLayers); $('copyB64').addEventListener('click', () => copy($('b64Result').textContent, 'Base64 test result')); $('generateSixBit').addEventListener('click', generateSixBitTest); $('copySixBit').addEventListener('click', () => copy($('sixBitEncoded').value, '6-bit encoded test weights')); $('copySixBitScale').addEventListener('click', () => copy(String(sixBitScale()), '6-bit layer scale')); $('loadBundle').addEventListener('click', loadColabBundle);
-  restoreSettings(); render();
+  $('generate').addEventListener('click', () => { useRandomTokenVocabulary=false; saveSettings(); render(); resetChat('Chatting with freshly generated random weights.'); }); $('generate1000').addEventListener('click', () => { useRandomTokenVocabulary=true; saveSettings(); render(); resetChat('Chatting with freshly generated random weights.'); }); $('copyAll').addEventListener('click', () => copy(combined, 'combined weights (without embeddings)')); $('runDebug').addEventListener('click', debugInference); $('runCacheDebug').addEventListener('click', cachedAppendDebug); $('copyDebug').addEventListener('click', () => copy($('debug').textContent, 'debug trace')); $('decodeB64').addEventListener('click', decodeB64Pair); $('encodeB64').addEventListener('click', encodeB64Value); $('encodeLayers').addEventListener('click', encodeWholeLayers); $('copyB64').addEventListener('click', () => copy($('b64Result').textContent, 'Base64 test result')); $('generateSixBit').addEventListener('click', generateSixBitTest); $('copySixBit').addEventListener('click', () => copy($('sixBitEncoded').value, '6-bit encoded test weights')); $('copySixBitScale').addEventListener('click', () => copy(String(sixBitScale()), '6-bit layer scale')); $('loadBundle').addEventListener('click', loadColabBundle);
+
+  // ---------------- Browser chat ----------------
+  // Built from whichever model is active (the default bundle, a loaded bundle, or random weights).
+  let chatModel=null, genBusy=false, genStopRequested=false;
+  function buildChatModel() {
+    const c=lastConfig, H=c.hidden, F=H*4, byName=Object.fromEntries([...exports,...layerExports].map(e=>[e.name,e]));
+    const floats=text=>Float32Array.from(numberList(text));
+    const embeddings=floats(byName.EMBEDDINGS.text), wout=byName.WOUT.text===byName.EMBEDDINGS.text ? embeddings : floats(byName.WOUT.text);
+    const sizes=[H*H,H*H,H*H,H*H,F*H,H*F,F,H], layers=[];
+    for (let layer=1; layer<=c.layers; layer++) {
+      const packed=floats(byName[`LAYER_${layer}_WEIGHTS`].text); let cursor=0;
+      const parts=sizes.map(size=>{ const part=packed.subarray(cursor,cursor+size); cursor+=size; return part; });
+      layers.push(parts);
+    }
+    const labels=c.tokenMode ? c.tokens : [...c.vocab], index=new Map(labels.map((token,id)=>[token,id]));
+    const maxLen=Math.max(...labels.map(token=>token.length));
+    // Only Scratch-sized models are trained for a fixed context; random weights get a generous window.
+    const specialIds=labels.map((t,id)=>/^<[^<>\s]+>$/.test(t)?id:-1).filter(id=>id>=0);
+    return {c,H,F,embeddings,wout,layers,labels,index,maxLen,specialIds,eos:index.has('<eos>')?index.get('<eos>'):-1,context:c.context||128,source:exports};
+  }
+  function chatModelFor() { if (!chatModel || chatModel.source!==exports || chatModel.c!==lastConfig) chatModel=buildChatModel(); return chatModel; }
+  const special=(m,name)=>m.index.has(name) ? m.index.get(name) : -1;
+  // Greedy longest-match tokenizer over the vocabulary; <name> pieces become special tokens.
+  function tokenize(m, text, lowercase=true) {
+    const ids=[];
+    for (const piece of text.split(/(<[^<>\s]+>)/)) {
+      if (!piece) continue;
+      if (/^<[^<>\s]+>$/.test(piece) && m.index.has(piece)) { ids.push(m.index.get(piece)); continue; }
+      // Lowercase when the vocabulary has no single capital-letter tokens (a stray token like "Soix" doesn't count).
+      const source=lowercase && ![...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].some(letter=>m.index.has(letter)) ? piece.toLowerCase() : piece;
+      for (let i=0; i<source.length;) {
+        let found=false;
+        for (let n=Math.min(m.maxLen,source.length-i); n>0; n--) { const id=m.index.get(source.slice(i,i+n)); if (id!==undefined && !/^<[^<>\s]+>$/.test(m.labels[id])) { ids.push(id); i+=n; found=true; break; } }
+        if (!found) { const unk=special(m,'<unk>'); if (unk>=0) ids.push(unk); i++; }
+      }
+    }
+    return ids;
+  }
+  function matVec(W, x, rows, cols, out, bias) {
+    for (let r=0; r<rows; r++) { let sum=bias ? bias[r] : 0; const base=r*cols; for (let j=0; j<cols; j++) sum+=W[base+j]*x[j]; out[r]=sum; }
+    return out;
+  }
+  function rmsNormInPlace(v) { let s=0; for (let i=0;i<v.length;i++) s+=v[i]*v[i]; const k=1/Math.sqrt(s/v.length+1e-5); for (let i=0;i<v.length;i++) v[i]*=k; return v; }
+  function ropeInPlace(v, position, headDim) {
+    for (let h=0; h<4; h++) for (let i=0; i<headDim; i+=2) {
+      const angle=position*Math.pow(10000,-i/headDim), cos=Math.cos(angle), sin=Math.sin(angle), o=h*headDim+i, a=v[o], b=v[o+1];
+      v[o]=a*cos-b*sin; v[o+1]=a*sin+b*cos;
+    }
+  }
+  function newCache(m) { return {length:0, layers:m.layers.map(()=>({k:[],v:[]}))}; }
+  // Runs one token through every layer, appending its K/V to the cache; returns the logits.
+  function stepToken(m, cache, tokenId) {
+    const H=m.H, F=m.F, headDim=H/4, position=cache.length, x=Float32Array.from(m.embeddings.subarray(tokenId*H,(tokenId+1)*H));
+    const q=new Float32Array(H), attn=new Float32Array(H), proj=new Float32Array(H), hidden=new Float32Array(F), mlp=new Float32Array(H);
+    m.layers.forEach(([wq,wk,wv,wo,w1,w2,b1,b2], layerIndex) => {
+      const store=cache.layers[layerIndex], k=new Float32Array(H), v=new Float32Array(H);
+      matVec(wq,x,H,H,q); matVec(wk,x,H,H,k); matVec(wv,x,H,H,v); ropeInPlace(q,position,headDim); ropeInPlace(k,position,headDim);
+      store.k.push(k); store.v.push(v);
+      const scale=1/Math.sqrt(headDim), count=store.k.length, scores=new Float32Array(count);
+      for (let h=0; h<4; h++) {
+        const o=h*headDim; let max=-Infinity;
+        for (let t=0; t<count; t++) { let s=0; const kt=store.k[t]; for (let d=0; d<headDim; d++) s+=q[o+d]*kt[o+d]; scores[t]=s*scale; if (scores[t]>max) max=scores[t]; }
+        let total=0; for (let t=0; t<count; t++) { scores[t]=Math.exp(scores[t]-max); total+=scores[t]; }
+        for (let d=0; d<headDim; d++) { let s=0; for (let t=0; t<count; t++) s+=scores[t]*store.v[t][o+d]; attn[o+d]=s/total; }
+      }
+      matVec(wo,attn,H,H,proj); for (let i=0;i<H;i++) x[i]+=proj[i]; rmsNormInPlace(x);
+      matVec(w1,x,F,H,hidden,b1); for (let i=0;i<F;i++) if (hidden[i]<0) hidden[i]*=0.01;
+      matVec(w2,hidden,H,F,mlp,b2); for (let i=0;i<H;i++) x[i]+=mlp[i]; rmsNormInPlace(x);
+    });
+    cache.length++;
+    return matVec(m.wout,x,m.labels.length,H,new Float32Array(m.labels.length));
+  }
+  // Penalties, then temperature, top-k and top-p (nucleus) sampling. Returns the chosen id and the final probabilities.
+  function sampleToken(m, logits, history, opts) {
+    const adjusted=Float32Array.from(logits), counts=new Map();
+    for (const id of history) counts.set(id,(counts.get(id)||0)+1);
+    counts.forEach((count,id)=>{ adjusted[id]-=opts.presence+opts.frequency*count; });
+    if (opts.banSpecial) m.specialIds.forEach(id=>{ if (!(opts.stopEos && id===m.eos)) adjusted[id]=-Infinity; });
+    let order=Array.from(adjusted.keys()).filter(id=>Number.isFinite(adjusted[id])).sort((a,b)=>adjusted[b]-adjusted[a]);
+    if (!(opts.temperature>0)) return {id:order[0], probs:[[order[0],1]]};
+    if (opts.topK>0) order=order.slice(0,opts.topK);
+    const max=adjusted[order[0]], weights=order.map(id=>Math.exp((adjusted[id]-max)/opts.temperature)), total=weights.reduce((a,b)=>a+b,0);
+    let probs=order.map((id,i)=>[id,weights[i]/total]);
+    if (opts.topP<1) { let running=0, keep=0; while (keep<probs.length && running<opts.topP) running+=probs[keep++][1]; probs=probs.slice(0,Math.max(1,keep)); const kept=probs.reduce((a,p)=>a+p[1],0); probs=probs.map(([id,p])=>[id,p/kept]); }
+    let pick=Math.random();
+    for (const [id,p] of probs) { pick-=p; if (pick<=0) return {id,probs}; }
+    return {id:probs.at(-1)[0],probs};
+  }
+  const genOptions=()=>({temperature:Number($('genTemperature').value)||0, topK:Math.max(0,Math.round(Number($('genTopK').value))||0), topP:Math.min(1,Math.max(0.01,Number($('genTopP').value)||1)), presence:Number($('genPresence').value)||0, frequency:Number($('genFrequency').value)||0, banSpecial:$('genBanSpecial').checked, stopEos:$('genStopEos').checked});
+  function showOdds(m, probs, note) {
+    const shown=probs.slice(0,15).map(([id,p])=>`${(100*p).toFixed(2).padStart(6)}%  [${id}] ${JSON.stringify(m.labels[id])}`);
+    $('genOdds').textContent=`${note}\n${shown.join('\n')}`;
+  }
+  function prefill(m, ids) { const cache=newCache(m); let logits=null; for (const id of ids) logits=stepToken(m,cache,id); return {cache,logits}; }
+  function resetChat(status) { chatModel=null; if (status) { $('chatStatus').className='notice ok'; $('chatStatus').textContent=status; } }
+  async function generate(maxTokens) {
+    if (genBusy || !lastConfig) return;
+    const m=chatModelFor(), opts=genOptions(), ids=tokenize(m,$('genText').value);
+    if (!ids.length) { $('chatStatus').className='notice'; $('chatStatus').textContent='Type some text first.'; return; }
+    genBusy=true; genStopRequested=false; $('chatStatus').className='notice'; $('chatStatus').textContent='Generating…';
+    const started=performance.now(); let made=0, stoppedAtEos=false, lastProbs=[];
+    try {
+      // Only the newest tokens that fit the context window are read; positions restart at 0 when it slides.
+      let {cache,logits}=prefill(m,ids.slice(-m.context));
+      for (; made<maxTokens && !genStopRequested; made++) {
+        const {id,probs}=sampleToken(m,logits,ids.slice(-m.context),opts); lastProbs=probs;
+        if (opts.stopEos && id===m.eos) { stoppedAtEos=true; break; }
+        ids.push(id); $('genText').value+=m.labels[id]; $('genText').scrollTop=$('genText').scrollHeight;
+        if (cache.length>=m.context) ({cache,logits}=prefill(m,ids.slice(-m.context))); else logits=stepToken(m,cache,id);
+        if (made%2===1) await new Promise(resolve=>setTimeout(resolve,0));
+      }
+      showOdds(m,lastProbs,`Odds used for the last pick (after penalties, temperature, top-k and top-p):`);
+      const seconds=(performance.now()-started)/1000;
+      $('chatStatus').className='notice ok'; $('chatStatus').textContent=`${made} token${made===1?"":"s"} in ${seconds.toFixed(2)} s${stoppedAtEos?' · stopped at <eos>':''}${genStopRequested?' · stopped':''} · text is ${ids.length} tokens (context ${m.context}).`;
+    } catch(error) { $('chatStatus').className='notice'; $('chatStatus').textContent=`Generation failed: ${error.message}`; }
+    finally { genBusy=false; }
+  }
+  function predictNext() {
+    if (!lastConfig) return; const m=chatModelFor(), opts=genOptions(), ids=tokenize(m,$('genText').value);
+    if (!ids.length) return;
+    const {logits}=prefill(m,ids.slice(-m.context)), raw=sampleToken(m,logits,[],{...opts,presence:0,frequency:0,temperature:1,topK:0,topP:1,banSpecial:false}).probs, tuned=sampleToken(m,logits,ids.slice(-m.context),opts).probs;
+    const fmt=list=>list.slice(0,10).map(([id,p])=>`${(100*p).toFixed(2).padStart(6)}%  [${id}] ${JSON.stringify(m.labels[id])}`).join('\n');
+    $('genOdds').textContent=`Text so far: ${ids.length} tokens — last ones: ${ids.slice(-8).map(id=>JSON.stringify(m.labels[id])).join(' ')}\n\nRaw model odds (temperature 1, no filters):\n${fmt(raw)}\n\nWith your settings (penalties, temperature, top-k, top-p):\n${fmt(tuned)}`;
+  }
+  $('genRun').addEventListener('click',()=>generate(Math.min(1000,Math.max(1,Math.round(Number($('genMaxTokens').value))||60))));
+  $('genStep').addEventListener('click',()=>generate(1));
+  $('genStop').addEventListener('click',()=>{ genStopRequested=true; });
+  $('genPredict').addEventListener('click',predictNext);
+  async function loadDefaultBundle() {
+    try {
+      const response=await fetch('scratch_model_bundle.json',{cache:'no-cache'});
+      if (!response.ok) throw Error(`HTTP ${response.status}`);
+      if (!(await activateBundleText(await response.text(),'scratch_model_bundle.json (default)'))) throw Error($('bundleNotice').textContent);
+    } catch(error) { $('chatStatus').className='notice'; $('chatStatus').textContent=`Could not load the default model (${error.message}). Chatting with the random weights instead; load a bundle below.`; }
+  }
+  restoreSettings(); render(); loadDefaultBundle();
 })();
 </script>
 </body>
