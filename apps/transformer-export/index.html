@@ -18,6 +18,7 @@
     #debugSections { display:grid; grid-template-columns:repeat(auto-fit,minmax(310px,1fr)); gap:12px; margin-top:15px; } .debug-layer { grid-column:1/-1; margin:8px 0 -2px; padding:8px 11px; border-left:4px solid var(--accent); background:#142236; color:var(--ink); font-size:1rem; } .debug-section { min-width:0; border:1px solid var(--line); border-radius:10px; background:#141b2b; padding:11px; } .debug-section h3 { margin:0; font-size:.88rem; color:var(--green); } .debug-section pre { max-height:280px; margin-bottom:0; } .raw-trace { display:none; }
     .sixbit-test { margin-top:18px; padding:14px; border:1px solid #466985; border-radius:10px; background:#111b2b; } .sixbit-test h3 { margin:0 0 5px; color:var(--green); font-size:.96rem; } .sixbit-columns { display:grid; grid-template-columns:minmax(180px,.42fr) minmax(0,1fr); gap:12px; margin-top:12px; } .sixbit-scale { padding:11px; border:1px solid #3a4768; border-radius:8px; background:#0c1120; } .sixbit-output { min-width:0; } .sixbit-output textarea { height:76px; border:1px solid var(--line); border-radius:7px; margin-top:5px; } @media(max-width:780px) { .sixbit-columns { grid-template-columns:1fr; } }
     textarea.gen-text { height:150px; margin-top:5px; border:1px solid var(--line); border-radius:9px; font:14px/1.5 ui-monospace,Consolas,monospace; color:var(--ink); } .chat-settings { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin-top:14px; } .gen-odds { max-height:240px; }
+    .qa-table { width:100%; border-collapse:collapse; margin-top:12px; font-size:.84rem; } .qa-table th, .qa-table td { border-bottom:1px solid var(--line); padding:7px 8px; text-align:left; vertical-align:top; } .qa-table th { color:var(--muted); font-weight:600; } .qa-table td.pass { color:var(--green); font-weight:700; } .qa-table td.fail { color:#ff8a8a; font-weight:700; } .qa-table td.answer { font-family:ui-monospace,Consolas,monospace; color:#c7d5f4; } .qa-table button { padding:4px 8px; font-size:.75rem; } .qa-wrap { max-height:520px; overflow:auto; } .qa-score { font-size:1.1rem; color:var(--ink); margin-top:10px; }
     .notice { min-height:22px; color:var(--warn); margin:12px 0 0; font-size:.86rem; } .ok { color:var(--green); } @media(max-width:780px) { .grid { grid-template-columns:1fr; } .summary { grid-template-columns:repeat(2,1fr); } }
   </style>
 </head>
@@ -61,6 +62,80 @@
       <div><label for="genStopEos"><input id="genStopEos" type="checkbox" checked style="width:auto;margin-right:6px">Stop at &lt;eos&gt;</label><label for="genBanSpecial"><input id="genBanSpecial" type="checkbox" checked style="width:auto;margin-right:6px">Never pick &lt;special&gt; tokens</label></div>
     </div>
     <pre id="genOdds" class="gen-odds">Next-token odds appear here after generating.</pre>
+  </section>
+  <section class="panel exports" id="qaPanel">
+    <h2>Question-answer test suite</h2>
+    <p class="hint">Tests the active model in its training format. Each line is <code>context | question | expected answer words</code>. Separate several expected words with commas; any one of them appearing as a whole word (plurals allowed) counts as a pass. The answer stops at the first full stop, when the model starts a new “question” or “answer”, or at the token limit.</p>
+    <div class="chat-settings">
+      <div class="wide"><label for="qaTemplate">Prompt format</label><input id="qaTemplate" type="text" value="{context} question: {question}? answer:" spellcheck="false"></div>
+      <div><label for="qaMaxTokens">Max answer tokens</label><input id="qaMaxTokens" type="number" value="30" min="1" max="200" step="1"></div>
+      <div><label for="qaSampling"><input id="qaSampling" type="checkbox" style="width:auto;margin-right:6px">Use the playground's sampling settings</label><p class="hint">Off: always picks the most likely token, so results are repeatable.</p></div>
+    </div>
+    <label for="qaTests" style="margin-top:12px">Tests — one per line</label>
+    <textarea id="qaTests" class="gen-text" spellcheck="false" style="height:180px">the sun is a star at the center of our solar system. it gives the earth light and heat. | what does the sun give the earth | light, heat
+paris is the capital city of france. it is known for the eiffel tower. | what is the capital of france | paris
+cats are small animals that people keep as pets. they like to sleep and chase mice. | what do cats like to chase | mice
+water boils at 100 degrees celsius at sea level. | at what temperature does water boil | 100
+the blue whale is the largest animal on earth. it lives in the ocean. | what is the largest animal on earth | blue whale, whale
+plants use sunlight, water and carbon dioxide to make food. this process is called photosynthesis. | what is the process plants use to make food called | photosynthesis
+the moon goes around the earth about once every 27 days. | what goes around the earth | moon
+bees collect nectar from flowers and turn it into honey. | what do bees make from nectar | honey
+the heart pumps blood through the body. | what does the heart pump | blood
+mount everest is the tallest mountain in the world. it is in the himalayas. | what is the tallest mountain in the world | everest
+the amazon river flows through brazil and is one of the longest rivers in the world. | which country does the amazon river flow through | brazil
+tom has a red bike. he rides it to school every day. | what color is the bike | red
+sarah planted tomatoes in her garden in the spring. | what did sarah plant | tomatoes
+the library opens at nine in the morning and closes at six in the evening. | when does the library open | nine
+penguins are birds that cannot fly, but they are very good swimmers. | what are penguins good at | swim
+the earth has seven continents. the largest one is asia. | what is the largest continent | asia
+ice melts when it gets warm and turns into water. | what does ice turn into when it melts | water
+a triangle has three sides and three corners. | how many sides does a triangle have | three, 3
+the first world war began in 1914 and ended in 1918. | when did the first world war end | 1918
+lions live in groups called prides. | what is a group of lions called | pride
+the computer was turned off because the battery was empty. | why was the computer turned off | battery
+anna went to the store to buy milk and bread. | what did anna buy | milk, bread
+the train to london leaves at noon from platform four. | which platform does the train leave from | four, 4
+dolphins are mammals, so they breathe air with lungs. | how do dolphins breathe | air, lungs
+the recipe needs two eggs, one cup of flour and some sugar. | how many eggs does the recipe need | two, 2
+the capital of japan is tokyo, a very large city. | what is the capital of japan | tokyo
+copper is a metal that is used in electrical wires because it conducts electricity well. | why is copper used in wires | conduct, electricity
+the dog barked because a stranger came to the door. | why did the dog bark | stranger
+the museum has a famous painting by van gogh. | who painted the famous painting | van gogh, gogh
+rain forms when water vapor in clouds cools and falls as drops. | where does rain come from | cloud
+the company sold more than ten thousand phones last year. | what did the company sell | phone
+mark is a doctor who works at the city hospital. | where does mark work | hospital
+the student studied history and math for the exam. | which subjects did the student study | history, math
+jupiter is the largest planet in the solar system. | what is the largest planet | jupiter
+the cake was baked for forty minutes in the oven. | how long was the cake baked | forty, 40
+the river was polluted by waste from a nearby factory. | what polluted the river | factory, waste
+vitamin c is found in oranges and lemons. | where is vitamin c found | orange, lemon
+the team won the final game by three points. | how many points did the team win by | three, 3
+the old bridge was closed because it was not safe. | why was the bridge closed | safe
+emma speaks english, spanish and french. | which languages does emma speak | english, spanish, french
+the farmer grows wheat and corn on his land. | what does the farmer grow | wheat, corn
+the snake shed its skin as it grew bigger. | what did the snake shed | skin
+the meeting was moved to friday because the manager was sick. | when is the meeting | friday
+the human body has 206 bones. | how many bones does the human body have | 206
+the leaves turn orange and fall from the trees in autumn. | when do the leaves fall | autumn, fall
+the city built a new park with a lake and a playground. | what did the city build | park
+light travels faster than sound. | which travels faster, light or sound | light
+the scientist used a microscope to look at the cells. | what did the scientist use | microscope
+the queen lived in a large castle on a hill. | where did the queen live | castle
+the shop sells fresh bread every morning. | what does the shop sell | bread
+the boy lost his keys in the park. | what did the boy lose | keys
+the volcano erupted and covered the town in ash. | what covered the town | ash
+the students went on a trip to the zoo to see the animals. | where did the students go | zoo
+the movie was about a robot that wanted to become human. | what was the movie about | robot
+the birds fly south in winter to find warmer weather. | why do the birds fly south | warm
+the painter used blue and yellow to make green. | which colors make green | blue, yellow
+the letter was sent by mail to his grandmother. | who was the letter sent to | grandmother
+the castle was built in the twelfth century. | when was the castle built | twelfth, 12
+the girl fed carrots to the rabbit. | what did the girl feed the rabbit | carrot
+the storm knocked down trees and power lines. | what did the storm knock down | trees, power lines</textarea>
+    <div class="actions"><button id="qaRun">Run all tests</button><button id="qaStop" class="secondary">Stop</button><button id="qaCopy" class="secondary">Copy results</button><button id="qaReset" class="secondary">Restore default tests</button></div>
+    <div id="qaStatus" class="notice"></div>
+    <div id="qaScore" class="qa-score"></div>
+    <div class="qa-wrap"><table class="qa-table" id="qaTable" hidden><thead><tr><th>#</th><th>Question</th><th>Expected</th><th>Model answer</th><th>Result</th><th></th></tr></thead><tbody></tbody></table></div>
   </section>
   <section class="panel exports">
     <h2>Scratch Base64 pair decoder test</h2>
@@ -572,6 +647,56 @@
   $('genStep').addEventListener('click',()=>generate(1));
   $('genStop').addEventListener('click',()=>{ genStopRequested=true; });
   $('genPredict').addEventListener('click',predictNext);
+  // ---------------- Question-answer test suite ----------------
+  const defaultQaTests=$('qaTests').value; let qaStopRequested=false, qaRunning=false, qaResults=[];
+  function parseQaTests() {
+    return $('qaTests').value.split('\n').map(line=>line.trim()).filter(Boolean).map((line,index)=>{
+      const [context='',question='',expected='']=line.split('|').map(part=>part.trim());
+      if (!question) throw Error(`Line ${index+1} needs at least "context | question | expected".`);
+      return {context, question:question.replace(/\?+$/,''), expected:expected.split(',').map(word=>word.trim().toLowerCase()).filter(Boolean)};
+    });
+  }
+  // Greedy (or playground-sampled) answer that ends at a full stop, at "question", or at the token limit.
+  function answerQuestion(m, prompt, maxTokens, sampling) {
+    const ids=tokenize(m,prompt).slice(-m.context), opts=sampling ? genOptions() : {temperature:0,topK:0,topP:1,presence:0,frequency:0,banSpecial:true,stopEos:true};
+    let {cache,logits}=prefill(m,ids), text='';
+    for (let n=0; n<maxTokens; n++) {
+      const {id}=sampleToken(m,logits,sampling?ids:[],opts);
+      if (id===m.eos) break;
+      ids.push(id); text+=m.labels[id];
+      if (/\b(question|answer)\b/.test(text) || /\.\s*$/.test(text)) break;
+      if (cache.length>=m.context) ({cache,logits}=prefill(m,ids.slice(-m.context))); else logits=stepToken(m,cache,id);
+    }
+    return text.replace(/\s*\b(question|answer)\b.*$/s,'').trim();
+  }
+  async function runQaTests() {
+    if (qaRunning || genBusy || !lastConfig) return;
+    let tests; try { tests=parseQaTests(); } catch(error) { $('qaStatus').className='notice'; $('qaStatus').textContent=error.message; return; }
+    const m=chatModelFor(), template=$('qaTemplate').value, maxTokens=Math.min(200,Math.max(1,Math.round(Number($('qaMaxTokens').value))||30)), sampling=$('qaSampling').checked;
+    const body=$('qaTable').querySelector('tbody'); body.replaceChildren(); $('qaTable').hidden=false; $('qaScore').textContent='';
+    qaRunning=true; qaStopRequested=false; qaResults=[]; const started=performance.now();
+    for (let index=0; index<tests.length && !qaStopRequested; index++) {
+      const test=tests[index], prompt=template.replaceAll('{context}',test.context).replaceAll('{question}',test.question);
+      $('qaStatus').className='notice'; $('qaStatus').textContent=`Running test ${index+1} of ${tests.length}…`;
+      await new Promise(resolve=>setTimeout(resolve,0));
+      const answer=answerQuestion(m,prompt,maxTokens,sampling), lower=answer.toLowerCase(), passed=test.expected.length>0 && test.expected.some(word=>new RegExp(`(^|[^a-z0-9])${word.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}(e?s)?($|[^a-z0-9])`).test(lower));
+      qaResults.push({...test,prompt,answer,passed});
+      const row=document.createElement('tr'), cells=[String(index+1),test.question+'?',test.expected.join(', '),answer||'(empty)',passed?'PASS':'FAIL'].map(text=>{const cell=document.createElement('td'); cell.textContent=text; return cell;});
+      cells[3].className='answer'; cells[4].className=passed?'pass':'fail'; cells[1].title=test.context;
+      const tryCell=document.createElement('td'), tryButton=document.createElement('button'); tryButton.className='secondary'; tryButton.textContent='Open in playground';
+      tryButton.addEventListener('click',()=>{ $('genText').value=prompt; $('chatPanel').scrollIntoView({behavior:'smooth'}); });
+      tryCell.append(tryButton); row.append(...cells,tryCell); body.append(row);
+      const done=qaResults.length, passes=qaResults.filter(r=>r.passed).length;
+      $('qaScore').textContent=`Score: ${passes} / ${done} passed (${(100*passes/done).toFixed(1)}%)`;
+    }
+    const seconds=(performance.now()-started)/1000;
+    $('qaStatus').className='notice ok'; $('qaStatus').textContent=`${qaStopRequested?'Stopped after':'Finished'} ${qaResults.length} of ${tests.length} tests in ${seconds.toFixed(1)} s · ${sampling?'sampled with playground settings':'greedy (most likely token)'}.`;
+    qaRunning=false;
+  }
+  $('qaRun').addEventListener('click',runQaTests);
+  $('qaStop').addEventListener('click',()=>{ qaStopRequested=true; });
+  $('qaReset').addEventListener('click',()=>{ $('qaTests').value=defaultQaTests; });
+  $('qaCopy').addEventListener('click',()=>{ if (!qaResults.length) return; const passes=qaResults.filter(r=>r.passed).length; copy([`Score: ${passes}/${qaResults.length}`,...qaResults.map((r,i)=>`${i+1}. [${r.passed?'PASS':'FAIL'}] ${r.question}? | expected: ${r.expected.join(', ')} | answer: ${r.answer}`)].join('\n'),'QA test results'); });
   async function loadDefaultBundle() {
     try {
       const response=await fetch('scratch_model_bundle.json',{cache:'no-cache'});
